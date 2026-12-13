@@ -44,6 +44,13 @@ compares against `PUBLIC_URL`). To serve under a machine name instead, set `PUBL
 (e.g. `PUBLIC_HOST=myhost`, then open `http://myhost:8700`). Sign in as **admin / admin**; you are asked to choose a new
 password right away.
 
+**Start at boot (init.d).** Run `./init.d/install.sh` as the user who should own the console,
+without `sudo` (it asks for it). It installs `/etc/init.d/signaltower`, records your user and
+`PATH` in `/etc/default/signaltower` and starts the service. Then use
+`sudo service signaltower start|stop|restart|status`. Re-run the installer after moving the
+folder or changing Node versions. To remove it:
+`sudo service signaltower stop && sudo update-rc.d -f signaltower remove && sudo rm /etc/init.d/signaltower /etc/default/signaltower`.
+
 **HTTPS.** Set `HTTPS_CERT` and `HTTPS_KEY` in `.env` to a certificate for `PUBLIC_HOST`, for
 example one made with [mkcert](https://github.com/FiloSottile/mkcert) (`mkcert myhost`). The app
 is then served at `https://myhost:8700`. The browser has to trust the issuing CA. Auth, API and

@@ -1,0 +1,38 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          signaltower
+# Required-Start:    $local_fs $remote_fs $network
+# Required-Stop:     $local_fs $remote_fs $network
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: Signal Tower web console
+# Description:       Runs start.sh / stop.sh of the console as its owner, not as root.
+### END INIT INFO
+
+# APP_DIR, RUN_AS, RUN_HOME, RUN_SHELL and RUN_PATH; written by init.d/install.sh
+DEFAULTS=${DEFAULTS:-/etc/default/signaltower}
+[ -r "$DEFAULTS" ] || { echo "signaltower: missing $DEFAULTS (run init.d/install.sh)" >&2; exit 6; }
+. "$DEFAULTS"
+
+# Boot gives a bare environment; node, uv and claude live in the user's PATH.
+as_user() {
+    set -- env HOME="$RUN_HOME" USER="$RUN_AS" LOGNAME="$RUN_AS" SHELL="$RUN_SHELL" \
+        PATH="$RUN_PATH" LANG="${LANG:-C.UTF-8}" "$@"
+    [ "$(id -un)" = "$RUN_AS" ] || set -- runuser -u "$RUN_AS" -- "$@"
+    "$@"
+}
+
+running() {
+    pid=$(cat "$APP_DIR/.run/agents.pid" 2>/dev/null) && [ -d "/proc/$pid" ]
+}
+
+case "$1" in
+    start)  as_user "$APP_DIR/start.sh" ;;
+    stop)   as_user "$APP_DIR/stop.sh" ;;
+    restart|force-reload)
+            as_user "$APP_DIR/stop.sh" && as_user "$APP_DIR/start.sh" ;;
+    status)
+            if running; then echo "signaltower is running (pid $pid)"
+            else echo "signaltower is not running"; exit 3; fi ;;
+    *)      echo "Usage: $0 {start|stop|restart|force-reload|status}" >&2; exit 2 ;;
+esac
