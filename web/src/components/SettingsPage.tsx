@@ -380,7 +380,7 @@ function NotificationsSection({ data, onData }: { data: Settings; onData: (s: Se
             <Input style={{ fontFamily: MONO, fontSize: 13 }} value={form.server} onChange={(e) => set("server", e.target.value)} placeholder="https://ntfy.sh" />
           </Form.Item>
           <Form.Item label="Topic" style={{ flex: 1 }}>
-            <Input style={{ fontFamily: MONO, fontSize: 13 }} value={form.topic} onChange={(e) => set("topic", e.target.value)} placeholder="agents-x7k2…" />
+            <Input style={{ fontFamily: MONO, fontSize: 13 }} value={form.topic} onChange={(e) => set("topic", e.target.value)} placeholder="signaltower-x7k2…" />
           </Form.Item>
         </Flex>
         {ntfyPublic && (

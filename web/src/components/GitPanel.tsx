@@ -46,7 +46,7 @@ export function GitPanel({ project, repo, onRepo, active, onShow }: PanelProps) 
 
   function initialize() {
     modal.confirm({
-      title: "Initialize the agents repository?",
+      title: "Initialize the Signal Tower repository?",
       content: "Creates Git in the project folder and preserves existing files. Software repositories keep their own Git roots.",
       okText: "Initialize",
       onOk: async () => {
@@ -71,7 +71,7 @@ export function GitPanel({ project, repo, onRepo, active, onShow }: PanelProps) 
   return (
     <div className="git-side">
       {!repos.includes("") && (
-        <Button size="small" loading={initializing} onClick={initialize} style={{ margin: 8 }}>Initialize agents repository</Button>
+        <Button size="small" loading={initializing} onClick={initialize} style={{ margin: 8 }}>Initialize Signal Tower repository</Button>
       )}
       {truncated && <Alert type="warning" title="Repository scan limit reached. Select additional repository folders in Files." />}
       {!!repos.length && (

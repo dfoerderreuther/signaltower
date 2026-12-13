@@ -1,5 +1,5 @@
 {
-  "name": "agents-auth",
+  "name": "signaltower-auth",
   "private": true,
   "type": "module",
   "scripts": {

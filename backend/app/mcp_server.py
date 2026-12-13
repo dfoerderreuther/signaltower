@@ -1,4 +1,4 @@
-"""MCP server for the agents console: read, create, change and run a project's configuration.
+"""MCP server for the Signal Tower console: read, create, change and run a project's configuration.
 
 Runs over stdio and calls the console's own HTTP API (so every change is validated and
 written to .agentsproject exactly like changes made in the browser). It authenticates
@@ -31,7 +31,7 @@ TOKEN_FILE = Path(os.environ.get("AGENTS_MCP_TOKEN_FILE") or BACKEND / ".runtime
 server = MCPServer(
     "agents",
     instructions=(
-        "Configuration of the agents console. A project has nodes (Claude agents, GitHub Copilot agents, OpenRouter agents, "
+        "Configuration of the Signal Tower console. A project has nodes (Claude agents, GitHub Copilot agents, OpenRouter agents, "
         "shell jobs and services) and triggers (after a node finishes, on a schedule, when files change, "
         "when an inbox item arrives) that prompt or start target nodes. Start with list_projects and "
         "get_project. Refer to nodes and triggers by name or id. Shell nodes support shutdown_command "
@@ -45,7 +45,7 @@ def _token() -> str:
     try:
         return TOKEN_FILE.read_text().strip()
     except OSError:
-        raise ToolError(f"No MCP token at {TOKEN_FILE}: is the agents backend running?")
+        raise ToolError(f"No MCP token at {TOKEN_FILE}: is the Signal Tower backend running?")
 
 
 async def _call(method: str, path: str, body: dict | None = None, params: dict | None = None, timeout: float = 60.0) -> Any:
@@ -53,7 +53,7 @@ async def _call(method: str, path: str, body: dict | None = None, params: dict |
         try:
             r = await c.request(method, path, json=body, params=params, headers={"x-agents-mcp-token": _token()})
         except httpx.HTTPError as e:
-            raise ToolError(f"The agents backend is not reachable at {API}: {e}")
+            raise ToolError(f"The Signal Tower backend is not reachable at {API}: {e}")
     if r.status_code >= 400:
         try:
             detail = r.json().get("detail")

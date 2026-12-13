@@ -33,7 +33,7 @@ from . import history, store
 from .scheduler import run_prompt
 from .sessions import manager
 
-log = logging.getLogger("agents.triggers")
+log = logging.getLogger("signaltower.triggers")
 
 SKIP_DIRS = {"node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".git", store.DIR}
 MAX_FILES_LISTED = 50

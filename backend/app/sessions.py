@@ -27,7 +27,7 @@ ECHO_WINDOW = 1.0  # output this soon after input/resize is treated as echo/redr
 _STRIP_ENV = {"CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT", "CLAUDE_CODE_EXECPATH"}
 _STRIP_PREFIXES = ("CLAUDE_CODE_SESSION", "CLAUDE_CODE_CHILD", "CLAUDE_CODE_MESSAGING", "CLAUDE_CODE_BRIDGE", "npm_")
 _ANSI = re.compile(rb"\x1b\[[0-9;?<>=]*[a-zA-Z~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][0-9A-Za-z]")
-log = logging.getLogger("agents.sessions")
+log = logging.getLogger("signaltower.sessions")
 
 
 @dataclass

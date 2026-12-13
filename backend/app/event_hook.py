@@ -2,7 +2,7 @@
 
 Registered for UserPromptSubmit (a turn starts), Stop (a turn ends) and
 Notification (Claude waits for the user: permission prompt, question, idle).
-Tells the Agents backend; only the event name and notification type are sent. Always exits 0 without output, so
+Tells the Signal Tower backend; only the event name and notification type are sent. Always exits 0 without output, so
 it never blocks a turn. Copilot prompt hooks also return the node's intro as context.
 """
 

@@ -32,7 +32,7 @@ export default function Login() {
             <CodeOutlined />
           </div>
           <div>
-            <div className="mono" style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-0.02em" }}>agents</div>
+            <div className="mono" style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-0.02em" }}>signal tower</div>
             <Typography.Text type="secondary" className="mono" style={{ fontSize: 12 }}>
               claude sessions, on call
             </Typography.Text>

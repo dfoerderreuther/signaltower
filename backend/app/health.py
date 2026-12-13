@@ -16,7 +16,7 @@ import time
 
 from . import history, notify, store
 
-log = logging.getLogger("agents.health")
+log = logging.getLogger("signaltower.health")
 
 INTERVAL = 15.0
 DEFAULT_MAX_RUNTIME = 10  # minutes

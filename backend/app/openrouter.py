@@ -26,10 +26,10 @@ import httpx
 from . import apikeys, history, store
 from .headless import Runner, _cut
 
-log = logging.getLogger("agents.openrouter")
+log = logging.getLogger("signaltower.openrouter")
 
 API = os.environ.get("OPENROUTER_API_ORIGIN", "https://openrouter.ai").rstrip("/") + "/api/v1"
-HEADERS = {"X-OpenRouter-Title": "agents"}
+HEADERS = {"X-OpenRouter-Title": "Signal Tower"}
 CATALOG_TTL = 3600
 MAX_ATTACH_TEXT = 200_000
 MAX_ATTACH_IMAGE = 8 * 1024 * 1024

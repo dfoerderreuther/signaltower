@@ -26,7 +26,7 @@ from . import db, providers, store
 from .config import PUBLIC_URL
 from .sessions import clean_env, manager
 
-log = logging.getLogger("agents.notify")
+log = logging.getLogger("signaltower.notify")
 
 DEFAULTS = {
     "enabled": False,

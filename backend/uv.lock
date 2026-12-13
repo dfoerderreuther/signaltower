@@ -10,7 +10,7 @@ resolution-markers = [
 ]
 
 [[package]]
-name = "agents-backend"
+name = "signaltower-backend"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

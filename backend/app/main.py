@@ -26,7 +26,7 @@ from . import scheduler as node_scheduler
 from .sessions import manager
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-log = logging.getLogger("agents")
+log = logging.getLogger("signaltower")
 
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _background: set[asyncio.Task] = set()
@@ -91,7 +91,7 @@ async def lifespan(_: FastAPI):
     await manager.stop_all()
 
 
-app = FastAPI(title="Agents", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Signal Tower", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(files.router)
 app.include_router(git.router)
 app.include_router(inbox.router)
@@ -713,7 +713,7 @@ async def put_settings(body: NtfySettings, _: dict = Depends(require_admin)):
 async def test_ntfy(_: dict = Depends(require_admin)):
     s = notify.settings()
     try:
-        await notify.send("Test", "Notifications from Agents work.", notify._link(s), s)
+        await notify.send("Test", "Notifications from Signal Tower work.", notify._link(s), s)
     except Exception as e:
         raise HTTPException(400, f"Sending failed: {e}")
     return _settings_out()

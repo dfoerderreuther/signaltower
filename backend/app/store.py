@@ -33,7 +33,7 @@ import yaml
 
 from . import db, repositories
 
-log = logging.getLogger("agents.store")
+log = logging.getLogger("signaltower.store")
 
 DIR = ".agentsproject"
 _session_lock = threading.Lock()
@@ -398,7 +398,7 @@ def _save_project(p: dict) -> None:
     if p.get("shutdown_timeout") and p["shutdown_timeout"] != 10:
         data["shutdown_timeout"] = p["shutdown_timeout"]
     data["inbox"] = p.get("inbox") or DEFAULT_INBOX
-    _write_yaml(_apdir(p["folder"]) / "project.yaml", data, "Agents project: https://github.com/dfoerderreuther/agents")
+    _write_yaml(_apdir(p["folder"]) / "project.yaml", data, "Signal Tower project: https://github.com/dfoerderreuther/signaltower")
 
 
 def _save_board(p: dict) -> None:
@@ -433,7 +433,7 @@ def create_project(folder: str, data: dict) -> dict:
                 cfg[k] = data[k]
         cfg.setdefault("paused", False)
         cfg.setdefault("inbox", DEFAULT_INBOX)
-        _write_yaml(_apdir(folder) / "project.yaml", cfg, "Agents project: https://github.com/dfoerderreuther/agents")
+        _write_yaml(_apdir(folder) / "project.yaml", cfg, "Signal Tower project: https://github.com/dfoerderreuther/signaltower")
     row = next(r for r in db.list_project_registry() if r["id"] == pid)
     _projects[pid] = _load(pid, folder, row["position"])
     ensure_project_readme(_projects[pid])

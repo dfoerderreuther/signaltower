@@ -1,4 +1,4 @@
-# agents
+# Signal Tower
 
 A web console for running Claude Code, GitHub Copilot agents and shell jobs on this machine, organised into
 projects and wired together with triggers.
@@ -107,14 +107,14 @@ my-project/
   are written into each project's `.agentsproject` (old cron settings become schedule triggers).
   Agents that had no project are not migrated.
 
-## Files and Git: one agents repository, multiple software repositories
+## Files and Git: one Signal Tower repository, multiple software repositories
 
 Each project can use a **1:n** layout: Git in the project folder versions agent configuration
 and inbox content, while nested software folders have independent repositories.
 
 ```text
 my-project/
-  .git/                   agents repository, initialized explicitly
+  .git/                   Signal Tower repository, initialized explicitly
   .gitignore              runtime exclusions and approved software-folder exclusions
   .agentsproject/
   inbox/
@@ -125,7 +125,7 @@ my-project/
 New projects receive a `README.md` headed with the project title and a root `.gitignore`;
 existing content is preserved. The leftmost **Readme** tab opens the Markdown editor and
 creates `README.md` if it is missing. Conversation state
-and node runtime folders are excluded. **Initialize agents repository** in the Git tab creates
+and node runtime folders are excluded. **Initialize Signal Tower repository** in the Git tab creates
 Git only after confirmation; it does not configure a remote.
 
 Files shows validated nested Git roots in blue with a badge. Select one for **Open Git** or

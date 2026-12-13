@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 from . import notify, store
 from .auth import require_user
 
-log = logging.getLogger("agents.inbox")
+log = logging.getLogger("signaltower.inbox")
 router = APIRouter(prefix="/api/projects/{project_id}/inbox", dependencies=[Depends(require_user)])
 POLL = 3.0
 MAX_ITEMS = 2000

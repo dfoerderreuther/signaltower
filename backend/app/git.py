@@ -49,7 +49,7 @@ def _rel_in(project_id: str, root: Path, path: str) -> str:
 
 @router.get("/repos")
 async def repos(project_id: str):
-    """The agents repository and independently managed repositories below it."""
+    """The Signal Tower repository and independently managed repositories below it."""
     root = _root(project_id)
     found, truncated = await repositories.discover(root)
     return {"repos": found, "truncated": truncated}

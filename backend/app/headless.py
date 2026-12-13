@@ -19,7 +19,7 @@ from . import history, processes, providers, store
 from .config import ROOT
 from .sessions import clean_env, trigger_source_dirs
 
-log = logging.getLogger("agents.headless")
+log = logging.getLogger("signaltower.headless")
 
 TRANSCRIPTS = ROOT / "backend" / ".runtime" / "transcripts"
 MAX_ENTRIES = 1000          # kept per agent (memory and file)

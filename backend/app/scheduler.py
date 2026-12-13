@@ -16,7 +16,7 @@ from apscheduler.triggers.cron import CronTrigger
 from . import history, providers, store
 from .sessions import manager
 
-log = logging.getLogger("agents.scheduler")
+log = logging.getLogger("signaltower.scheduler")
 scheduler = AsyncIOScheduler()
 last_runs: dict[str, dict] = {}
 _locks: dict[str, asyncio.Lock] = {}

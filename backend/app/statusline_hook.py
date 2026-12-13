@@ -2,7 +2,7 @@
 
 Claude Code pipes session JSON to this script on stdin: model, context window,
 session cost, and, for Pro/Max subscribers, `rate_limits` (5-hour / 7-day
-utilization). We forward it to the Agents backend and print a compact status line.
+utilization). We forward it to the Signal Tower backend and print a compact status line.
 See https://code.claude.com/docs/en/statusline
 """
 

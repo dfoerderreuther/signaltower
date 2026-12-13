@@ -419,7 +419,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
             </Tooltip>
           )}
           <div className="logo-mark"><CodeOutlined /></div>
-          <span className="mono" style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.02em" }}>agents</span>
+          <span className="mono" style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.02em" }}>signal tower</span>
         </Flex>
         {global.busy > 0 && !collab && (
           <div className="stat-row" style={{ borderLeft: "1px solid #1b2029", paddingLeft: 18 }}>

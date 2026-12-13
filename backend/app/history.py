@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import store
 
-log = logging.getLogger("agents.history")
+log = logging.getLogger("signaltower.history")
 
 RUNTIME_DIR = "runtime"   # per-node runtime data, not configuration: ignored by git and the store
 FILE = "history.log"
