@@ -122,7 +122,8 @@ def _apdir(folder: str | Path) -> Path:
 
 def _load(project_id: str, folder: str, position: int) -> dict:
     root = _apdir(folder)
-    p: dict = {"id": project_id, "folder": folder, "position": position, "error": None, "_nodes": {}, "_board": {}}
+    p: dict = {"id": project_id, "folder": folder, "position": position, "error": None, "_nodes": {},
+               "_board": {"nodes": {}, "groups": [], "order": []}}  # stays empty when the folder is missing
     if not Path(folder).is_dir():
         p.update(name=Path(folder).name, color="#5d6576", description=None, paused=False, inbox=DEFAULT_INBOX,
                  error="Project folder does not exist")
