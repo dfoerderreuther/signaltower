@@ -37,6 +37,7 @@ import FileViewer from "./FileViewer";
 import ProjectOverview from "./ProjectOverview";
 import ToInboxDialog from "./ToInboxDialog";
 import { shortPath } from "../lib/format";
+import { updateBrowserTab } from "../lib/browserTab";
 import { C } from "../theme";
 import AgentCard from "./AgentCard";
 import AgentDetailModal from "./AgentDetailModal";
@@ -246,6 +247,9 @@ export default function Dashboard({ user, onUserChanged }: Props) {
   const targetProject = current ?? projects[0];
   const global = stats(agents ?? []);
   const local = stats(visible ?? []);
+  const tabProjectName = settings ? undefined : current?.name;
+  const tabWorking = (settings ? global.busy : local.busy) > 0;
+  useEffect(() => updateBrowserTab(tabProjectName, tabWorking), [tabProjectName, tabWorking]);
   const anyExpanded = visible?.some((a) => !a.collapsed);
   const firstRun = agents !== null && agents.length === 0 && projects.length === 0;
   // Claude agents pinned as project tabs (input points, e.g. an interviewer)
