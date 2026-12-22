@@ -289,6 +289,33 @@ def preview(project_id: str, when: str, source_id: str | None, pattern: str, pro
             "needs_file": any(k in prompt for k in (*CONTENT_KEYS, "{file}", "{filename}")) and file is None}
 
 
+# --- backlog: files waiting in a watch trigger's folder -------------------------------------
+BACKLOG_TTL = 5.0
+BACKLOG_LISTED = 20
+_backlog: dict[str, tuple[float, dict | None]] = {}  # trigger id -> (when counted, result)
+
+
+def backlog(t: dict) -> dict | None:
+    """Files matching a watch trigger's pattern right now, e.g. change requests in implement/queue/:
+    {count, files (oldest first, at most BACKLOG_LISTED)}. Only for patterns with a folder, so the
+    count never walks the whole project. Cached for a few seconds: the board polls."""
+    if t["when"] != "watch" or not t.get("pattern") or not scan_dirs(t["pattern"])[0]:
+        return None
+    now = time.time()
+    cached = _backlog.get(t["id"])
+    if cached and now - cached[0] < BACKLOG_TTL:
+        return cached[1]
+    project = store.get_project(t["project_id"]) or {}
+    result = None
+    if project.get("folder"):
+        root = Path(project["folder"])
+        files, _ = _changed_files(root, 0, scan_dirs(t["pattern"])[0])
+        hits = [rel for rel, _ in files if matches(rel, t["pattern"])]
+        result = {"count": len(hits), "files": hits[:BACKLOG_LISTED]}
+    _backlog[t["id"]] = (now, result)
+    return result
+
+
 # --- after: a node finished ----------------------------------------------------------------
 def on_turn_start(node_id: str) -> None:
     history.begin(node_id)

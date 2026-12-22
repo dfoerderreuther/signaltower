@@ -615,6 +615,12 @@ body {
 
 .trigger-preview { margin-top: 8px; padding: 8px 10px; border: 1px dashed #252b37; border-radius: 8px; background: #0e1015; }
 .trigger-preview .trigger-prompt { margin: 6px 0 0; }
+.queue-chip { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 10.5px; color: #f5b14c; }
+.queue-pips { display: inline-flex; gap: 2px; }
+.queue-pips i { width: 4px; height: 10px; border-radius: 1px; background: #f5b14c; opacity: .85; }
+.queue-pips i:first-child { animation: queue-head 1.6s ease-in-out infinite; }
+@keyframes queue-head { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .queue-pips i:first-child { animation: none; } }
 .trigger-node-prompt { font-size: 10.5px; color: #c3c8d3; margin-top: 5px; padding: 2px 6px; border-radius: 4px; background: #ffffff0a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Configuration tab: board/list on the left, assistant chat on the right */

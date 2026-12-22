@@ -20,7 +20,7 @@ from .config import FS_ROOT
 from .headless import PERMISSION_MODES, build_argv, headless
 
 RUNNER_MODES = ("headless", "openrouter", "github")
-from .scheduler import last_runs, next_run, run_prompt, scheduler, sync_schedules, validate_cron
+from .scheduler import last_runs, next_run, run_prompt, scheduler, sync_schedules, validate_cron, waiting
 from .scheduler import cancel_project as cancel_project_runs
 from . import scheduler as node_scheduler
 from .sessions import manager
@@ -122,6 +122,7 @@ def serialize(node: dict) -> dict:
         "runtime": headless.runtime(node["id"]) if node["mode"] in RUNNER_MODES else manager.runtime(node["id"]),
         "next_run": _next_scheduled(node["id"]),
         "last_run": last_runs.get(node["id"]),
+        "waiting": waiting(node["id"]),
         "telemetry": telemetry.for_agent(node["id"]),
         "health": health.for_node(node["id"]),
     }
@@ -833,7 +834,8 @@ async def statusline(request: Request):
 
 # --- triggers ------------------------------------------------------------------------
 def _trigger_out(t: dict) -> dict:
-    return t | {"last_fired": triggers.last_fired.get(t["id"]), "next_run": next_run(t["id"]), "health": health.for_node(t["id"])}
+    return t | {"last_fired": triggers.last_fired.get(t["id"]), "next_run": next_run(t["id"]), "health": health.for_node(t["id"]),
+                "backlog": triggers.backlog(t)}
 
 
 def _clean_to_inbox(ti: dict, project_id: str, self_id: str | None = None) -> dict:

@@ -287,6 +287,10 @@ Details:
   the trigger shows "failed".
 - Hidden folders (including `.agentsproject`), `node_modules`, `.venv` and build folders are not scanned.
 - Deleting a node removes it from every trigger.
+- **Queues** show on the board as a row of amber pips with a count (hover for the list):
+  - on a *watch* trigger whose pattern has a folder (like `implement/queue/*.md`): the files
+    matching it right now, oldest first. A folder that is emptied as work is done is a queue.
+  - on a node: runs waiting for its current run to finish (runs of one node go one after another).
 
 ## Inbox
 

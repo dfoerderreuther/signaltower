@@ -21,6 +21,7 @@ scheduler = AsyncIOScheduler()
 last_runs: dict[str, dict] = {}
 _locks: dict[str, asyncio.Lock] = {}
 _active: dict[asyncio.Task, str] = {}
+_waiting: dict[str, list[dict]] = {}  # node id -> runs waiting for the node's current run: [{source, since}]
 _stopping = False
 _job_cron: dict[str, str] = {}  # trigger id -> cron expression of its scheduled job
 JOB_WAIT = 3600  # a job that is still running delays the next run up to this long
@@ -72,6 +73,11 @@ def next_run(trigger_id: str) -> float | None:
 NO_RUN = ("skipped", "failed", "already running")
 
 
+def waiting(node_id: str) -> list[dict]:
+    """Runs queued behind the node's current run, oldest first."""
+    return list(_waiting.get(node_id, ()))
+
+
 def _record(node_id: str, source: str, result: str, ran: bool = False) -> dict:
     """Last result per node; attempts that started nothing also go to the node's history."""
     if not ran and result.startswith(NO_RUN):
@@ -113,7 +119,20 @@ async def stop_runs() -> None:
 async def _run_prompt(node_id: str, text: str | None, source: str, env: dict[str, str] | None) -> dict:
     # Runs of the same node are queued and delivered one after another.
     lock = _locks.setdefault(node_id, asyncio.Lock())
-    async with lock:
+    entry = None
+    if lock.locked():
+        entry = {"source": source, "since": time.time()}
+        _waiting.setdefault(node_id, []).append(entry)
+    try:
+        await lock.acquire()
+    finally:
+        if entry is not None:
+            queue = [e for e in _waiting.get(node_id, []) if e is not entry]
+            if queue:
+                _waiting[node_id] = queue
+            else:
+                _waiting.pop(node_id, None)
+    try:
         node = store.get_agent(node_id)
         if not node:
             return _record(node_id, source, "skipped: node deleted")
@@ -172,6 +191,8 @@ async def _run_prompt(node_id: str, text: str | None, source: str, env: dict[str
                     session.write(b"\r")
             return _record(node_id, source, f"failed: {cli.lower()} did not accept the prompt (check the terminal)")
         return _record(node_id, source, "sent")
+    finally:
+        lock.release()
 
 
 async def _run_shell(node: dict, env: dict[str, str] | None) -> str:

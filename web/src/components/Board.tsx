@@ -99,6 +99,23 @@ export function triggerSummary(t: Trigger): string {
   }
 }
 
+const QUEUE_PIPS = 8;
+
+/** A queue at a glance: one pip per waiting item (up to QUEUE_PIPS), then the count. */
+function QueueChip({ count, label, title }: { count: number; label: string; title: React.ReactNode }) {
+  if (!count) return null;
+  return (
+    <Tooltip title={title}>
+      <div className="queue-chip">
+        <span className="queue-pips">
+          {Array.from({ length: Math.min(count, QUEUE_PIPS) }, (_, i) => <i key={i} />)}
+        </span>
+        <span className="mono">{count} {label}</span>
+      </div>
+    </Tooltip>
+  );
+}
+
 function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
   const { agent, project, fsRoot, showProject } = data;
   const status = agent.runtime.status;
@@ -158,6 +175,13 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
           {showProject && project ? `${project.name} · ` : ""}
           {rel != null ? `./${rel}` : shortPath(agent.home_dir, fsRoot)}
         </div>
+        <QueueChip
+          count={agent.waiting?.length ?? 0}
+          label="waiting"
+          title={<>Runs waiting for the current one to finish:<ol style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+            {agent.waiting?.map((w, i) => <li key={i}>{w.source} · {relTime(w.since)}</li>)}
+          </ol></>}
+        />
       </div>
       <Handle type="source" id="r" position={Position.Right} className="board-handle" />
       <Handle type="source" id="b" position={Position.Bottom} className="board-handle" />
@@ -244,6 +268,16 @@ function TriggerNodeView({ data, selected }: NodeProps<TriggerNode>) {
           {t.when === "schedule" && t.next_run && t.last_fired ? " · " : null}
           {t.last_fired ? <Tooltip title={t.last_fired.result}>{failed ? "⚠ " : ""}fired {relTime(t.last_fired.at)}</Tooltip> : null}
         </div>
+      )}
+      {t.backlog && (
+        <QueueChip
+          count={t.backlog.count}
+          label={t.backlog.count === 1 ? "file queued" : "files queued"}
+          title={<>Files in the queue ({t.pattern}), oldest first:<ol style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+            {t.backlog.files.map((f) => <li key={f} className="mono" style={{ fontSize: 11 }}>{f}</li>)}
+            {t.backlog.count > t.backlog.files.length && <li style={{ listStyle: "none" }}>… and {t.backlog.count - t.backlog.files.length} more</li>}
+          </ol></>}
+        />
       )}
       <Handle type="source" id="r" position={Position.Right} className="board-handle" />
       <Handle type="source" id="b" position={Position.Bottom} className="board-handle" />

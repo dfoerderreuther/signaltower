@@ -103,6 +103,8 @@ export interface Agent {
   };
   next_run: number | null;
   last_run: { at: number; source: string; result: string } | null;
+  /** Runs queued behind the current one, oldest first. */
+  waiting?: { source: string; since: number }[];
   health?: Health | null;
   telemetry: {
     model: string | null;
@@ -155,6 +157,8 @@ export interface Trigger {
   group_id: string | null;
   last_fired: { at: number; file: string | null; result: string } | null;
   next_run: number | null;
+  /** Watch triggers with a folder pattern: files matching it right now (the queue), oldest first. */
+  backlog?: { count: number; files: string[] } | null;
 }
 
 /** One run of a node: started at, by what, how long (seconds; null = not applicable / still running), how it ended (null = running). */
