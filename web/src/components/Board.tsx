@@ -1135,7 +1135,7 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
       >
         {grid && <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.5} color="#3a4256" />}
         <Panel position="top-left">
-          <Flex gap={4} className="board-tools">
+          <Flex vertical gap={4} className="board-tools">
             {scope.kind === "project" && (
               <Tooltip title="Auto layout: arrange the nodes outside groups along the triggers; groups stay as they are">
                 <Button size="small" icon={<ApartmentOutlined />} loading={arranging} onClick={autoLayout} aria-label="Auto layout" />
