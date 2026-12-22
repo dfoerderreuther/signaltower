@@ -226,7 +226,7 @@ dependency/build folders and symlinks; Files can open a validated repository bey
 
 ## Board and triggers
 
-The *Configuration* tab shows the project as a **board** (or a list of cards). Agents and shells
+The *Configuration* tab shows the project as a **board**. Agents and shells
 are boxes, triggers are small nodes with lines from their source and to their targets. Drag nodes
 around; positions are saved in `board.yaml`. Click an agent or shell to open it, with the tabs
 *Main* (terminal or transcript, controls, its triggers), *History* and *Configuration* (its settings);
@@ -234,9 +234,13 @@ a trigger (click the node or one of its lines) opens with *Main* (overview, last
 *History* and *Configuration*. Schedules show up as trigger nodes (next run on the node).
 
 **Groups** are visual frames: choose **Add → Group** (top right of the board; it goes to a free spot), drag nodes in and out (the
-frame lights up while you drop), move a frame by its label with its members, resize it when
-selected, and double-click the label to rename, recolour or remove it. Removing a group keeps its
-nodes where they are. Groups have no effect on how nodes run.
+frame lights up while you drop), click its background or label to select it, move a frame by its
+label with its members, resize it when selected, and double-click the label to rename, recolour or
+remove it. The selected group or node comes to the front (a group stays under the nodes), so a group
+half hidden under another one can be picked up. Removing a group keeps its nodes where they are.
+Groups have no effect on how nodes run, but the ▶ / ⏸ on a group's label start or stop its nodes at
+once: Start starts the terminal agents and services that aren't running (not jobs, not headless
+agents); Stop ends running sessions and jobs and cancels headless runs.
 
 **Triggers** are created with *Add → Trigger*, or by dragging from one node's right handle to
 another's left handle (that opens a prefilled *after* trigger). Dragging from a trigger to a node

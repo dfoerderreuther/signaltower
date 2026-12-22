@@ -2,14 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { App, Avatar, Badge, Button, Dropdown, Empty, Flex, Layout, Menu, Popconfirm, Tabs, Tag, Tooltip, Typography, type MenuProps } from "antd";
 import {
   BorderOutlined,
-  DownOutlined,
   CommentOutlined,
   AppstoreOutlined,
   ApartmentOutlined,
-  BarsOutlined,
   CodeOutlined,
-  CompressOutlined,
-  ExpandOutlined,
   FolderAddOutlined,
   FolderOpenOutlined,
   ReadOutlined,
@@ -131,7 +127,6 @@ export default function Dashboard({ user, onUserChanged }: Props) {
   const [triggers, setTriggers] = useState<Trigger[]>([]);
   const [groups, setGroups] = useState<BoardGroup[]>([]);
   const [groupRequest, setGroupRequest] = useState(0); // Add → Group: the board adds one at a free spot
-  const [mode, setModeState] = useState<"board" | "list">(() => (localStorage.getItem("agents.view") as "board" | "list") || "board");
   // ?agent=<id> (links in notifications) opens that agent's detail view.
   const [detailId, setDetailId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("agent"));
 
@@ -251,7 +246,6 @@ export default function Dashboard({ user, onUserChanged }: Props) {
   const tabProjectName = settings ? undefined : current?.name;
   const tabWorking = (settings ? global.busy : local.busy) > 0;
   useEffect(() => updateBrowserTab(tabProjectName, tabWorking), [tabProjectName, tabWorking]);
-  const anyExpanded = visible?.some((a) => !a.collapsed);
   const firstRun = agents !== null && agents.length === 0 && projects.length === 0;
   // Claude agents pinned as project tabs (input points, e.g. an interviewer)
   const tabAgents = current && !collab
@@ -264,10 +258,6 @@ export default function Dashboard({ user, onUserChanged }: Props) {
     if (collab && !settings && effectiveView === "all" && projects.length) setView(projects[0].id, "inbox");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [collab, settings, effectiveView, projects.length]);
-  const setMode = (m: "board" | "list") => {
-    localStorage.setItem("agents.view", m);
-    setModeState(m);
-  };
   const { message } = App.useApp();
   async function setPaused(p: Project, paused: boolean) {
     try {
@@ -281,23 +271,8 @@ export default function Dashboard({ user, onUserChanged }: Props) {
   const agentById = useMemo(() => new Map((agents ?? []).map((a) => [a.id, a])), [agents]);
   const detail = detailId ? agentById.get(detailId) : undefined;
 
-  async function setCollapsed(agent: Agent, collapsed: boolean) {
-    setAgents((list) => list?.map((a) => (a.id === agent.id ? { ...a, collapsed } : a)) ?? null);
-    await api.update(agent.id, { collapsed });
-  }
-
-  async function setAllCollapsed(collapsed: boolean) {
-    if (!visible) return;
-    const ids = new Set(visible.map((a) => a.id));
-    setAgents((list) => list?.map((a) => (ids.has(a.id) ? { ...a, collapsed } : a)) ?? null);
-    await Promise.all(visible.map((a) => api.update(a.id, { collapsed })));
-  }
-
   const hasNodes = (visible ?? []).length > 0 || visibleTriggers.length > 0;
-  const addGroup = () => {
-    if (mode !== "board") setMode("board");
-    setGroupRequest((n) => n + 1);
-  };
+  const addGroup = () => setGroupRequest((n) => n + 1);
   const addMenu = (size?: "small") =>
     targetProject && (
       <Dropdown
@@ -345,7 +320,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
     >
       {addMenu()}
     </Empty>
-  ) : mode === "board" || !current ? (
+  ) : (
     <Board
       agents={shownNodes}
       triggers={triggers}
@@ -365,21 +340,6 @@ export default function Dashboard({ user, onUserChanged }: Props) {
         if (src) setTriggerEdit({ projectId: src.project_id, initial: { when: "after", source_id: sourceId, target_ids: [targetId], board_x: at.x, board_y: at.y } });
       }}
     />
-  ) : (
-    <div className="agent-grid">
-      {shownNodes.map((a) => (
-        <AgentCard
-          key={a.id}
-          agent={a}
-          project={projectById.get(a.project_id)}
-          showProject={false}
-          fsRoot={fsRoot}
-          onChange={refresh}
-          onEdit={() => setEditing(a)}
-          onToggle={() => setCollapsed(a, !a.collapsed)}
-        />
-      ))}
-    </div>
   );
 
   const menuItems: MenuProps["items"] = [
@@ -599,7 +559,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                   />
                 )}
 
-                <div className={`tab-body ${!current && mode === "list" ? "tab-body-scroll" : ""}`}>
+                <div className="tab-body">
                 {collab && !current ? (
                   <Empty style={{ padding: 60 }} description={projects.length ? "Pick a project on the left to see its inbox." : "No projects yet."} />
                 ) : current && tabAgent && shownTab === tab ? (
@@ -638,29 +598,9 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                   <ProjectHistory projectId={current.id} agents={visible} triggers={visibleTriggers} />
                 ) : current ? (
                   <div className="config-split">
-                    <div className={`config-main ${mode === "list" ? "config-main-scroll" : ""}`}>
+                    <div className="config-main">
                       {hasNodes && (
-                        <Flex gap={8} className={`config-toolbar ${mode}`}>
-                          <Dropdown
-                            trigger={["click"]}
-                            menu={{
-                              selectable: true,
-                              selectedKeys: [mode],
-                              items: [
-                                { key: "board", icon: <ApartmentOutlined />, label: "Board", onClick: () => setMode("board") },
-                                { key: "list", icon: <BarsOutlined />, label: "List", onClick: () => setMode("list") },
-                                ...(mode === "list" && visible.length > 1 ? [
-                                  { type: "divider" as const },
-                                  { key: "collapse", icon: anyExpanded ? <CompressOutlined /> : <ExpandOutlined />,
-                                    label: anyExpanded ? "Collapse all" : "Expand all", onClick: () => setAllCollapsed(!!anyExpanded) },
-                                ] : []),
-                              ],
-                            }}
-                          >
-                            <Button size="small" icon={mode === "board" ? <ApartmentOutlined /> : <BarsOutlined />}>
-                              {mode === "board" ? "Board" : "List"} <DownOutlined style={{ fontSize: 10 }} />
-                            </Button>
-                          </Dropdown>
+                        <Flex gap={8} className="config-toolbar">
                           {addMenu("small")}
                         </Flex>
                       )}

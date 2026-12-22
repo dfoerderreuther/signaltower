@@ -35,6 +35,9 @@ import {
   InboxOutlined,
   LinkOutlined,
   MinusSquareOutlined,
+  LoadingOutlined,
+  PauseCircleOutlined,
+  PlayCircleOutlined,
   PlusSquareOutlined,
   SettingOutlined,
   WarningFilled,
@@ -57,8 +60,9 @@ type TriggerNode = Node<TriggerNodeData, "trigger">;
 type BoxNodeData = {
   group: BoardGroup;
   dropTarget: boolean;
-  members: { agents: number; triggers: number; busy: number; colors: string[] };
+  members: { agents: number; triggers: number; busy: number; colors: string[]; startable: number; stoppable: number };
   onToggle: (g: BoardGroup) => void;
+  onRun: (g: BoardGroup, action: "start" | "stop") => Promise<void>;
   onEdit: (g: BoardGroup) => void;
   onResized: (id: string, r: { x: number; y: number; width: number; height: number }) => void;
 };
@@ -98,6 +102,14 @@ export function triggerSummary(t: Trigger): string {
       return t.pattern ? `inbox · ${t.pattern}` : "new inbox item";
   }
 }
+
+/** Modes that run per prompt and have no session to start. */
+const RUNNERS = new Set(["headless", "openrouter", "github"]);
+const isRunning = (a: Agent) => a.runtime.status === "idle" || a.runtime.status === "busy";
+/** A session a group's Start starts: terminal agents and services (not jobs: Start would run them). */
+const canStart = (a: Agent) => !RUNNERS.has(a.mode) && a.run !== "job" && !isRunning(a);
+/** What a group's Stop stops: running sessions and jobs, busy headless runs. */
+const canStop = (a: Agent) => (RUNNERS.has(a.mode) ? a.runtime.status === "busy" : isRunning(a));
 
 const QUEUE_PIPS = 8;
 
@@ -285,9 +297,48 @@ function TriggerNodeView({ data, selected }: NodeProps<TriggerNode>) {
   );
 }
 
+/** Start / stop every node of a group: sessions (terminal agents, services) start; sessions,
+ *  running jobs and headless runs stop. Prompt-only nodes have nothing to start. */
+function GroupRunButtons({ group, members, onRun, className }: {
+  group: BoardGroup; members: BoxNodeData["members"]; onRun: BoxNodeData["onRun"]; className: string;
+}) {
+  const [busy, setBusy] = useState<"start" | "stop" | null>(null);
+  const run = (action: "start" | "stop") => {
+    setBusy(action);
+    onRun(group, action).finally(() => setBusy(null));
+  };
+  const n = (k: number) => `${k} node${k === 1 ? "" : "s"}`;
+  return (
+    <>
+      {members.startable > 0 && (
+        <Tooltip title={`Start ${n(members.startable)}: terminal agents and services`}>
+          {busy === "start" ? <LoadingOutlined className={className} /> : (
+            <PlayCircleOutlined className={className} aria-label="Start group" onClick={(e) => { e.stopPropagation(); run("start"); }} />
+          )}
+        </Tooltip>
+      )}
+      {members.stoppable > 0 && (
+        <Popconfirm
+          title={`Stop ${n(members.stoppable)} in ${group.name}?`}
+          description="Sessions are terminated, running jobs and headless runs are cancelled."
+          okText="Stop"
+          okButtonProps={{ danger: true }}
+          onConfirm={() => run("stop")}
+        >
+          <Tooltip title={`Stop ${n(members.stoppable)}`}>
+            {busy === "stop" ? <LoadingOutlined className={className} /> : (
+              <PauseCircleOutlined className={className} aria-label="Stop group" onClick={(e) => e.stopPropagation()} />
+            )}
+          </Tooltip>
+        </Popconfirm>
+      )}
+    </>
+  );
+}
+
 /** Group frame: solid outline, coloured label (the drag handle), no fill. */
 function BoxNodeView({ id, data, selected }: NodeProps<BoxNode>) {
-  const { group, dropTarget, members, onToggle, onEdit, onResized } = data;
+  const { group, dropTarget, members, onToggle, onEdit, onResized, onRun } = data;
   if (group.collapsed) {
     const parts = [`${members.agents} node${members.agents === 1 ? "" : "s"}`];
     if (members.triggers) parts.push(`${members.triggers} trigger${members.triggers === 1 ? "" : "s"}`);
@@ -298,6 +349,7 @@ function BoxNodeView({ id, data, selected }: NodeProps<BoxNode>) {
         <Flex align="center" gap={8}>
           <span className="box-card-swatch" />
           <span className="box-card-name">{group.name}</span>
+          <GroupRunButtons group={group} members={members} onRun={onRun} className="box-card-toggle nodrag" />
           <Tooltip title="Expand group">
             <PlusSquareOutlined className="box-card-toggle nodrag" onClick={(e) => { e.stopPropagation(); onToggle(group); }} />
           </Tooltip>
@@ -341,6 +393,7 @@ function BoxNodeView({ id, data, selected }: NodeProps<BoxNode>) {
         )}
         <div className="box-label" style={{ background: group.color }} onDoubleClick={() => onEdit(group)}>
           <span>{group.name}</span>
+          <GroupRunButtons group={group} members={members} onRun={onRun} className="box-label-run nodrag" />
           <Tooltip title="Collapse group">
             <MinusSquareOutlined
               className="box-label-edit nodrag"
@@ -580,9 +633,22 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
         triggers: visibleTriggers.filter((t) => t.group_id === gid).length,
         busy: as.filter((a) => a.runtime.status === "busy").length,
         colors: as.map((a) => a.color),
+        startable: as.filter(canStart).length,
+        stoppable: as.filter(canStop).length,
       };
     },
     [agents, visibleTriggers],
+  );
+  const runGroup = useCallback(
+    async (g: BoardGroup, action: "start" | "stop") => {
+      const as = agents.filter((a) => a.group_id === g.id && (action === "start" ? canStart(a) : canStop(a)));
+      const results = await Promise.allSettled(as.map((a) =>
+        action === "start" ? api.start(a.id) : RUNNERS.has(a.mode) ? api.cancel(a.id) : api.stop(a.id)));
+      const failed = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
+      if (failed.length) message.error(`${failed.length} of ${as.length} didn't ${action}: ${(failed[0].reason as Error).message}`);
+      onChanged();
+    },
+    [agents, onChanged, message],
   );
   const toggleGroup = useCallback(
     (g: BoardGroup) => {
@@ -664,7 +730,7 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
           dragHandle: g.collapsed ? undefined : ".box-label",
           className: g.collapsed ? `board-box collapsed${covered(g) ? " covered" : ""}` : "board-box",
           zIndex: g.collapsed ? 10 : 20, // an open group lies on top of the collapsed ones next to it
-          data: { group: g, dropTarget: old?.type === "box" ? old.data.dropTarget : false, members: membersOf(g.id), onToggle: toggleGroup, onEdit: setEditingGroup, onResized },
+          data: { group: g, dropTarget: old?.type === "box" ? old.data.dropTarget : false, members: membersOf(g.id), onToggle: toggleGroup, onEdit: setEditingGroup, onResized, onRun: runGroup },
         };
       });
       const slotInGroup = new Map<string, number>();
@@ -715,7 +781,7 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
       });
       return [...boxNodes, ...agentNodes, ...triggerNodes]; // parents must precede children
     });
-  }, [agents, visibleTriggers, links, visibleGroups, groupById, projectById, fsRoot, showProject, scheduled, onResized, setNodes, collapsedIds, membersOf, toggleGroup]);
+  }, [agents, visibleTriggers, links, visibleGroups, groupById, projectById, fsRoot, showProject, scheduled, onResized, setNodes, collapsedIds, membersOf, toggleGroup, runGroup]);
 
   // Highlight the frame a node is being dragged over (touches only the frames' data).
   useEffect(() => {
@@ -862,7 +928,7 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
     [boxUnder, absoluteOf, setNodes, savePosition, onChanged],
   );
 
-  // Add → Group may come while the board is still loading (e.g. from the list view): wait until the
+  // Add → Group may come while the board is still loading: wait until the
   // nodes are measured and the view is fitted, so the free spot is found among the real nodes
   const nodesReady = useNodesInitialized();
   useEffect(() => {
@@ -1004,10 +1070,41 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
     [triggerById, agentById],
   );
 
+  // The selected element comes to the front of its layer: a selected group above the other groups
+  // (still under links and nodes), a selected node above the other nodes.
+  const shownNodes = useMemo(
+    () => nodes.map((n): BoardNode => {
+      if (!n.selected) return n;
+      if (n.type === "box") return { ...n, zIndex: 24, className: (n.className ?? "").replace(" covered", "") };
+      return { ...n, zIndex: 35 };
+    }),
+    [nodes],
+  );
+
+  /** A click on a group's background selects the topmost group under the pointer. The frame
+   *  itself lets clicks through (dragging there pans the board), so the pane gets the click. */
+  const selectGroupAt = useCallback(
+    (event: React.MouseEvent) => {
+      const p = rf.screenToFlowPosition({ x: event.clientX, y: event.clientY });
+      let hit: { id: string; z: number; i: number } | null = null;
+      shownNodes.forEach((n, i) => {
+        if (n.type !== "box" || n.hidden) return;
+        const w = n.width ?? n.measured?.width ?? 0;
+        const h = n.height ?? n.measured?.height ?? 0;
+        if (p.x < n.position.x || p.y < n.position.y || p.x > n.position.x + w || p.y > n.position.y + h) return;
+        const z = n.zIndex ?? 0;
+        if (!hit || z > hit.z || (z === hit.z && i > hit.i)) hit = { id: n.id, z, i };
+      });
+      const id = (hit as { id: string } | null)?.id;
+      if (id) setNodes((ns) => ns.map((n) => (n.selected === (n.id === id) ? n : { ...n, selected: n.id === id })));
+    },
+    [rf, shownNodes, setNodes],
+  );
+
   return (
     <div className="board-wrap" ref={wrapRef}>
       <ReactFlow<BoardNode, LinkEdge>
-        nodes={nodes}
+        nodes={shownNodes}
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
@@ -1021,11 +1118,12 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
           else if (node.type === "trigger") onOpenTrigger(node.data.trigger);
         }}
         onEdgeClick={(_, edge) => edge.data && onOpenTrigger(edge.data.trigger)}
+        onPaneClick={selectGroupAt}
         onConnect={handleConnect}
         onConnectEnd={handleConnectEnd}
         isValidConnection={isValidConnection}
         forceColorMode="dark"
-        zIndexMode="manual" // collapsed groups 10 < open groups 20 < links 25 < nodes 30, grouped or not
+        zIndexMode="manual" // collapsed groups 10 < open groups 20 < selected group 24 < links 25 < nodes 30 < selected node 35
         defaultViewport={initialViewport}
         onMoveEnd={(_, viewport) => saveBoardViewport(viewportScope, viewport)}
         fitView={!initialViewport}
