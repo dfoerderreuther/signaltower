@@ -56,10 +56,13 @@ export default function Terminal({ agentId, accent, sessionKey, multiline = fals
 
     // Safari in particular drops WebSockets (background tabs, sleep, network changes), and can leave
     // a new one hanging in "connecting" or an open one silently dead. So: reconnect until the
-    // component goes away, give up on a socket that doesn't open within OPEN_TIMEOUT, and ping an
+    // component goes away, give up on a socket that doesn't open in time, and ping an
     // open one (the backend answers "pong"); one that stays quiet for STALE_AFTER is replaced.
     // The backend replays the scrollback on every attach, so the terminal is cleared first
     // instead of showing the output twice.
+    // A hanging connect usually goes through on the next try: give the first one little time,
+    // retries more (a slow network).
+    const FIRST_OPEN_TIMEOUT = 2_500;
     const OPEN_TIMEOUT = 8_000;
     const PING_EVERY = 15_000;
     const STALE_AFTER = 45_000;
@@ -118,7 +121,8 @@ export default function Terminal({ agentId, accent, sessionKey, multiline = fals
       connectStarted = Date.now();
       sock.binaryType = "arraybuffer";
       window.clearTimeout(openTimer);
-      openTimer = window.setTimeout(() => sock.readyState === WebSocket.CONNECTING && drop(sock), OPEN_TIMEOUT);
+      openTimer = window.setTimeout(() => sock.readyState === WebSocket.CONNECTING && drop(sock),
+        retries === 0 ? FIRST_OPEN_TIMEOUT : OPEN_TIMEOUT);
       sock.onopen = () => {
         window.clearTimeout(openTimer);
         if (everOpened) term.reset(); // the replay follows
