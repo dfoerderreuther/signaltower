@@ -1240,6 +1240,8 @@ async def _terminal_connection(ws: WebSocket, session, *, close_on_exit: bool = 
                 session.write(msg["data"].encode())
             elif msg.get("type") == "resize":
                 session.resize(int(msg.get("cols", 0)), int(msg.get("rows", 0)))
+            elif msg.get("type") == "ping":  # keep-alive: lets the browser notice a dead connection
+                await ws.send_text('{"type":"pong"}')
     except (WebSocketDisconnect, json.JSONDecodeError, ValueError, RuntimeError):
         pass
     finally:

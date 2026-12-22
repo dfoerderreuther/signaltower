@@ -54,9 +54,16 @@ export default function Terminal({ agentId, accent, sessionKey, multiline = fals
     term.open(host.current);
     termRef.current = term;
 
-    // Safari in particular drops WebSockets (background tabs, sleep, network changes): reconnect
-    // until the component goes away. The backend replays the scrollback on every attach, so the
-    // terminal is cleared first instead of showing the output twice.
+    // Safari in particular drops WebSockets (background tabs, sleep, network changes), and can leave
+    // a new one hanging in "connecting" or an open one silently dead. So: reconnect until the
+    // component goes away, give up on a socket that doesn't open within OPEN_TIMEOUT, and ping an
+    // open one (the backend answers "pong"); one that stays quiet for STALE_AFTER is replaced.
+    // The backend replays the scrollback on every attach, so the terminal is cleared first
+    // instead of showing the output twice.
+    const OPEN_TIMEOUT = 8_000;
+    const PING_EVERY = 15_000;
+    const STALE_AFTER = 45_000;
+    const HIDDEN_RELEASE = 30_000;
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const url = `${proto}://${location.host}${socketPath ?? `/ws/agents/${agentId}/terminal`}`;
     let ws: WebSocket | null = null;
@@ -64,6 +71,9 @@ export default function Terminal({ agentId, accent, sessionKey, multiline = fals
     let everOpened = false;
     let retries = 0;
     let retryTimer = 0;
+    let openTimer = 0;
+    let connectStarted = 0;
+    let lastSeen = 0; // last message (or open) of the current socket
 
     const send = (msg: object) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
     term.attachCustomKeyEventHandler((event) =>
@@ -78,41 +88,99 @@ export default function Terminal({ agentId, accent, sessionKey, multiline = fals
       }
     };
 
+    const scheduleRetry = () => {
+      window.clearTimeout(retryTimer);
+      if (document.hidden) return; // wake() connects when the tab is shown again
+      const delay = Math.min(10_000, 500 * 2 ** retries++);
+      retryTimer = window.setTimeout(connect, document.hidden ? Math.max(delay, 5_000) : delay);
+    };
+    /** Give up on a socket (hanging or silent) and connect a new one (now or once the tab is shown). */
+    const drop = (sock: WebSocket) => {
+      if (ws !== sock || disposed) return;
+      sock.onopen = sock.onmessage = sock.onclose = null;
+      try {
+        sock.close();
+      } catch {
+        /* already gone */
+      }
+      ws = null;
+      window.clearTimeout(openTimer);
+      setConn("closed");
+      scheduleRetry();
+    };
+
     const connect = () => {
       window.clearTimeout(retryTimer);
-      if (disposed || (ws && ws.readyState !== WebSocket.CLOSED)) return;
+      if (disposed || ws) return;
       setConn("connecting");
       const sock = new WebSocket(url);
       ws = sock;
+      connectStarted = Date.now();
       sock.binaryType = "arraybuffer";
+      window.clearTimeout(openTimer);
+      openTimer = window.setTimeout(() => sock.readyState === WebSocket.CONNECTING && drop(sock), OPEN_TIMEOUT);
       sock.onopen = () => {
+        window.clearTimeout(openTimer);
         if (everOpened) term.reset(); // the replay follows
         everOpened = true;
         retries = 0;
+        lastSeen = Date.now();
         setConn("open");
         doFit();
         sendSize();
         if (document.hasFocus()) term.focus();
       };
       sock.onmessage = (ev) => {
-        if (typeof ev.data === "string") return; // control message (exit); text already in stream
+        lastSeen = Date.now();
+        if (typeof ev.data === "string") return; // control message (pong, exit); text already in stream
         term.write(new Uint8Array(ev.data));
       };
       sock.onclose = (ev) => {
         if (ws !== sock || disposed) return;
+        ws = null;
+        window.clearTimeout(openTimer);
         setConn("closed");
         // 1000: the server ended it (project shell exited); 4401: signed out; 4404: no session.
         // A new session changes sessionKey, which reconnects anyway.
         if (ev.code === 1000 || ev.code === 4401 || ev.code === 4404) return;
-        const delay = Math.min(10_000, 500 * 2 ** retries++);
-        retryTimer = window.setTimeout(connect, document.hidden ? Math.max(delay, 5_000) : delay);
+        scheduleRetry();
       };
     };
-    // Coming back to the tab or the network: retry right away instead of waiting for the backoff.
+
+    // Keep-alive: ping the open socket; replace it when nothing came back for too long. Hidden tabs
+    // have throttled timers, so staleness is only judged while the tab is visible.
+    const heartbeat = window.setInterval(() => {
+      const sock = ws;
+      if (!sock || sock.readyState !== WebSocket.OPEN) return;
+      if (!document.hidden && Date.now() - lastSeen > STALE_AFTER) drop(sock);
+      else send({ type: "ping" });
+    }, PING_EVERY);
+
+    // A hidden tab lets go of its socket after a while: browsers cap connections per host (Safari
+    // counts WebSockets too), so tabs left open in the background would keep new ones from opening.
+    let parkTimer = 0;
+    const park = () => {
+      window.clearTimeout(parkTimer);
+      if (!document.hidden) return;
+      parkTimer = window.setTimeout(() => ws && document.hidden && drop(ws), HIDDEN_RELEASE);
+    };
+
+    // Coming back to the tab or the network: check the connection right away instead of waiting.
     const wake = () => {
-      if (document.hidden || disposed || ws?.readyState !== WebSocket.CLOSED) return;
+      if (document.hidden) return park();
+      window.clearTimeout(parkTimer);
+      if (disposed) return;
       retries = 0;
-      connect();
+      const sock = ws;
+      if (!sock) {
+        connect();
+      } else if (sock.readyState === WebSocket.CONNECTING) {
+        if (Date.now() - connectStarted > 3_000) drop(sock);
+      } else if (sock.readyState === WebSocket.OPEN) {
+        const pinged = Date.now();
+        send({ type: "ping" });
+        window.setTimeout(() => ws === sock && lastSeen < pinged && drop(sock), 5_000);
+      }
     };
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
@@ -137,6 +205,9 @@ export default function Terminal({ agentId, accent, sessionKey, multiline = fals
       onResize.dispose();
       disposed = true;
       window.clearTimeout(retryTimer);
+      window.clearTimeout(openTimer);
+      window.clearTimeout(parkTimer);
+      window.clearInterval(heartbeat);
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
       window.removeEventListener("focus", wake);
