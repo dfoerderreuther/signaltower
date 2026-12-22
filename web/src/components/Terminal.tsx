@@ -54,11 +54,18 @@ export default function Terminal({ agentId, accent, sessionKey, multiline = fals
     term.open(host.current);
     termRef.current = term;
 
+    // Safari in particular drops WebSockets (background tabs, sleep, network changes): reconnect
+    // until the component goes away. The backend replays the scrollback on every attach, so the
+    // terminal is cleared first instead of showing the output twice.
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${proto}://${location.host}${socketPath ?? `/ws/agents/${agentId}/terminal`}`);
-    ws.binaryType = "arraybuffer";
+    const url = `${proto}://${location.host}${socketPath ?? `/ws/agents/${agentId}/terminal`}`;
+    let ws: WebSocket | null = null;
+    let disposed = false;
+    let everOpened = false;
+    let retries = 0;
+    let retryTimer = 0;
 
-    const send = (msg: object) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
+    const send = (msg: object) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
     term.attachCustomKeyEventHandler((event) =>
       handleTerminalKey(event, (data) => send({ type: "input", data }), multiline));
     const sendSize = () => send({ type: "resize", cols: term.cols, rows: term.rows });
@@ -71,17 +78,46 @@ export default function Terminal({ agentId, accent, sessionKey, multiline = fals
       }
     };
 
-    ws.onopen = () => {
-      setConn("open");
-      doFit();
-      sendSize();
-      term.focus();
+    const connect = () => {
+      window.clearTimeout(retryTimer);
+      if (disposed || (ws && ws.readyState !== WebSocket.CLOSED)) return;
+      setConn("connecting");
+      const sock = new WebSocket(url);
+      ws = sock;
+      sock.binaryType = "arraybuffer";
+      sock.onopen = () => {
+        if (everOpened) term.reset(); // the replay follows
+        everOpened = true;
+        retries = 0;
+        setConn("open");
+        doFit();
+        sendSize();
+        if (document.hasFocus()) term.focus();
+      };
+      sock.onmessage = (ev) => {
+        if (typeof ev.data === "string") return; // control message (exit); text already in stream
+        term.write(new Uint8Array(ev.data));
+      };
+      sock.onclose = (ev) => {
+        if (ws !== sock || disposed) return;
+        setConn("closed");
+        // 1000: the server ended it (project shell exited); 4401: signed out; 4404: no session.
+        // A new session changes sessionKey, which reconnects anyway.
+        if (ev.code === 1000 || ev.code === 4401 || ev.code === 4404) return;
+        const delay = Math.min(10_000, 500 * 2 ** retries++);
+        retryTimer = window.setTimeout(connect, document.hidden ? Math.max(delay, 5_000) : delay);
+      };
     };
-    ws.onmessage = (ev) => {
-      if (typeof ev.data === "string") return; // control message (exit); text already in stream
-      term.write(new Uint8Array(ev.data));
+    // Coming back to the tab or the network: retry right away instead of waiting for the backoff.
+    const wake = () => {
+      if (document.hidden || disposed || ws?.readyState !== WebSocket.CLOSED) return;
+      retries = 0;
+      connect();
     };
-    ws.onclose = () => setConn("closed");
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
+    window.addEventListener("focus", wake);
+    connect();
 
     const onData = term.onData((data) => send({ type: "input", data }));
     const onResize = term.onResize(sendSize);
@@ -99,7 +135,12 @@ export default function Terminal({ agentId, accent, sessionKey, multiline = fals
       cancelAnimationFrame(raf);
       onData.dispose();
       onResize.dispose();
-      ws.close();
+      disposed = true;
+      window.clearTimeout(retryTimer);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
+      window.removeEventListener("focus", wake);
+      ws?.close();
       term.dispose();
       termRef.current = null;
     };

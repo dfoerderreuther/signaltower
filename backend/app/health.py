@@ -1,7 +1,7 @@
 """Health check: watches node activity and flags what needs a look. Never stops anything.
 
 - long run: a node's current run is longer than its project's limit (project.yaml
-  `max_runtime`, minutes, default 10). Shell services are left out: they run by design.
+  `max_runtime`, minutes, default 30). Shell services are left out: they run by design.
 - follow-up missing: a trigger was due to start its target(s) but didn't: it was skipped
   (loop guard, rate limit, no target), a target didn't take the prompt (failed / skipped), or the
   run is still waiting in the target's queue after the limit. A paused project is not an issue.
@@ -19,7 +19,7 @@ from . import history, notify, store
 log = logging.getLogger("signaltower.health")
 
 INTERVAL = 15.0
-DEFAULT_MAX_RUNTIME = 10  # minutes
+DEFAULT_MAX_RUNTIME = store.DEFAULT_MAX_RUNTIME  # minutes
 
 issues: dict[str, dict] = {}  # node or trigger id -> {kind, message, since, key}
 

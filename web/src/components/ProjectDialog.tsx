@@ -27,7 +27,7 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof ProjectInput>(k: K, v: ProjectInput[K]) => setForm((f) => ({ ...f, [k]: v }));
   const folderLocked = !!project;
-  const [maxRuntime, setMaxRuntime] = useState<number>(project?.max_runtime ?? 10);
+  const [maxRuntime, setMaxRuntime] = useState<number>(project?.max_runtime ?? 30);
   const [shutdownTimeout, setShutdownTimeout] = useState<number>(project?.shutdown_timeout ?? 10);
   const [inbox, setInbox] = useState<InboxConfig>(project?.inbox ?? { folder: "inbox/open", actions: [] });
   // New projects: start empty, or with a kick start (e.g. clone a GitHub repository and let the assistant set it up)
@@ -192,7 +192,7 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
               extra="Only a warning: the node is marked, you get a notification (Settings → Notifications) and its history gets a line. Nothing is stopped. Shell services are not checked. Triggers whose follow-up doesn't start are flagged too."
             >
               <Space.Compact>
-                <InputNumber min={1} max={1440} value={maxRuntime} onChange={(v) => setMaxRuntime(Number(v) || 10)} style={{ width: 100 }} />
+                <InputNumber min={1} max={1440} value={maxRuntime} onChange={(v) => setMaxRuntime(Number(v) || 30)} style={{ width: 100 }} />
                 <Space.Addon>minutes</Space.Addon>
               </Space.Compact>
             </Form.Item>

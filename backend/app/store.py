@@ -36,6 +36,7 @@ from . import db, repositories
 log = logging.getLogger("signaltower.store")
 
 DIR = ".agentsproject"
+DEFAULT_MAX_RUNTIME = 30  # minutes a run may take before the health check warns
 _session_lock = threading.Lock()
 KINDS = ("agent", "shell", "trigger")
 OPENROUTER_OUTPUTS = ("text", "image", "video")
@@ -141,7 +142,7 @@ def _load(project_id: str, folder: str, position: int) -> dict:
         color=str(cfg.get("color") or "#d4ff5c"),
         description=cfg.get("description") or None,
         paused=_bool(cfg.get("paused")),
-        max_runtime=_int(cfg.get("max_runtime"), 10),
+        max_runtime=_int(cfg.get("max_runtime"), DEFAULT_MAX_RUNTIME),
         shutdown_timeout=_int(cfg.get("shutdown_timeout"), 10),
         inbox={"folder": str(inbox.get("folder") or DEFAULT_INBOX["folder"]).strip("/"),
                "actions": [{"name": str(a["name"]), "folder": str(a["folder"]).strip("/")} for a in actions],
@@ -394,7 +395,7 @@ def _save_project(p: dict) -> None:
     if p.get("description"):
         data["description"] = p["description"]
     data["paused"] = bool(p.get("paused"))
-    if p.get("max_runtime") and p["max_runtime"] != 10:
+    if p.get("max_runtime") and p["max_runtime"] != DEFAULT_MAX_RUNTIME:
         data["max_runtime"] = p["max_runtime"]  # minutes; the health check warns after this
     if p.get("shutdown_timeout") and p["shutdown_timeout"] != 10:
         data["shutdown_timeout"] = p["shutdown_timeout"]
