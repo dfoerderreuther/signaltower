@@ -68,7 +68,7 @@ export default function AgentDetailModal({ agent, agents, triggers, project, pro
     ) : (
       <div style={{ padding: "10px 16px", borderTop: "1px solid #1b2029" }}>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          <ThunderboltFilled /> No triggers. On the board, drag from this node's right handle to another node, or add one with New node → Trigger.
+          <ThunderboltFilled /> No triggers. On the board, drag from this node's right handle to another node, or add one with Add → Trigger.
         </Typography.Text>
       </div>
     );

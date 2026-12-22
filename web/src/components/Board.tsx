@@ -285,7 +285,7 @@ function TriggerNodeView({ data, selected }: NodeProps<TriggerNode>) {
   );
 }
 
-/** Group frame: dashed outline, coloured label (the drag handle), no fill. */
+/** Group frame: solid outline, coloured label (the drag handle), no fill. */
 function BoxNodeView({ id, data, selected }: NodeProps<BoxNode>) {
   const { group, dropTarget, members, onToggle, onEdit, onResized } = data;
   if (group.collapsed) {
@@ -507,7 +507,7 @@ interface Props {
   /** A connection dragged from a node (or trigger) and dropped on empty board: offer new nodes there.
    *  at: board position for the new node; screen: where to show the menu. */
   onConnectToEmpty?: (fromId: string, fromKind: "node" | "trigger", at: { x: number; y: number }, screen: { x: number; y: number }) => void;
-  /** Counts up when "New group" (next to New node) is clicked: add a group at a free spot. */
+  /** Counts up when Add → Group is clicked: add a group at a free spot. */
   groupRequest?: number;
   onGroupRequestDone?: () => void;
 }
@@ -862,7 +862,7 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
     [boxUnder, absoluteOf, setNodes, savePosition, onChanged],
   );
 
-  // "New group" may come while the board is still loading (e.g. from the list view): wait until the
+  // Add → Group may come while the board is still loading (e.g. from the list view): wait until the
   // nodes are measured and the view is fitted, so the free spot is found among the real nodes
   const nodesReady = useNodesInitialized();
   useEffect(() => {

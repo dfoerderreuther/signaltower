@@ -233,12 +233,12 @@ around; positions are saved in `board.yaml`. Click an agent or shell to open it,
 a trigger (click the node or one of its lines) opens with *Main* (overview, last firing, *Run now*),
 *History* and *Configuration*. Schedules show up as trigger nodes (next run on the node).
 
-**Groups** are visual frames: click **New group** (next to New node; it goes to a free spot), drag nodes in and out (the
+**Groups** are visual frames: choose **Add → Group** (top right of the board; it goes to a free spot), drag nodes in and out (the
 frame lights up while you drop), move a frame by its label with its members, resize it when
 selected, and double-click the label to rename, recolour or remove it. Removing a group keeps its
 nodes where they are. Groups have no effect on how nodes run.
 
-**Triggers** are created with *New node → Trigger*, or by dragging from one node's right handle to
+**Triggers** are created with *Add → Trigger*, or by dragging from one node's right handle to
 another's left handle (that opens a prefilled *after* trigger). Dragging from a trigger to a node
 adds a target; dragging from a node to an *after* trigger makes it the source. Dropping a drag from
 a node's (or trigger's) right or bottom handle on empty board opens a small menu: *To inbox*, or a new
@@ -333,7 +333,7 @@ and *New conversation*.
 
 ## GitHub Copilot agents
 
-**New node → GitHub Copilot agent** creates a live terminal agent using the installed `copilot` CLI
+**Add → GitHub Copilot agent** creates a live terminal agent using the installed `copilot` CLI
 and its local login (`copilot login` on the host). Claude and GitHub nodes can coexist in a project
 and use the same prompts, schedules and triggers.
 
@@ -452,7 +452,7 @@ tab shows that it is working. Collaborators don't see these tabs (they work in t
 ### To inbox nodes
 
 A **To inbox** node puts a node's documents into the inbox for review. Create it by dragging from the
-node's right handle into empty board and choosing *To inbox*, or with *New node → To inbox*. It has:
+node's right handle into empty board and choosing *To inbox*, or with *Add → To inbox*. It has:
 
 - **Source node**: when it finishes, the files that run created, changed or moved and that match the
   **file pattern** (e.g. `out/*.md`; `*.md` matches at any depth) go to the inbox. **Each matching file
@@ -473,7 +473,7 @@ there; remove them once a To inbox node covers them.
 
 ## OpenRouter agents
 
-**New node → OpenRouter agent** (offered once an OpenRouter key exists under Settings → API keys,
+**Add → OpenRouter agent** (offered once an OpenRouter key exists under Settings → API keys,
 or `OPENROUTER_API_KEY` is set; **Claude agent** is offered while claude is signed in). Each prompt
 is one generation through the OpenRouter API:
 

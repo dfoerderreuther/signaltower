@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { App, Avatar, Badge, Button, Dropdown, Empty, Flex, Layout, Menu, Popconfirm, Segmented, Tabs, Tag, Tooltip, Typography, type MenuProps } from "antd";
+import { App, Avatar, Badge, Button, Dropdown, Empty, Flex, Layout, Menu, Popconfirm, Tabs, Tag, Tooltip, Typography, type MenuProps } from "antd";
 import {
   BorderOutlined,
+  DownOutlined,
   CommentOutlined,
   AppstoreOutlined,
   ApartmentOutlined,
@@ -129,7 +130,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [triggers, setTriggers] = useState<Trigger[]>([]);
   const [groups, setGroups] = useState<BoardGroup[]>([]);
-  const [groupRequest, setGroupRequest] = useState(0); // "New group": the board adds one at a free spot
+  const [groupRequest, setGroupRequest] = useState(0); // Add → Group: the board adds one at a free spot
   const [mode, setModeState] = useState<"board" | "list">(() => (localStorage.getItem("agents.view") as "board" | "list") || "board");
   // ?agent=<id> (links in notifications) opens that agent's detail view.
   const [detailId, setDetailId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("agent"));
@@ -292,7 +293,12 @@ export default function Dashboard({ user, onUserChanged }: Props) {
     await Promise.all(visible.map((a) => api.update(a.id, { collapsed })));
   }
 
-  const newNode = (size?: "small") =>
+  const hasNodes = (visible ?? []).length > 0 || visibleTriggers.length > 0;
+  const addGroup = () => {
+    if (mode !== "board") setMode("board");
+    setGroupRequest((n) => n + 1);
+  };
+  const addMenu = (size?: "small") =>
     targetProject && (
       <Dropdown
         trigger={["click"]}
@@ -310,10 +316,15 @@ export default function Dashboard({ user, onUserChanged }: Props) {
               onClick: () => setTriggerEdit({ projectId: targetProject.id }) },
             { key: "to_inbox", icon: <InboxOutlined />, label: "To inbox", extra: "a node's documents for review",
               onClick: () => setToInboxEdit({ projectId: targetProject.id }) },
+            ...(current ? [
+              { type: "divider" as const },
+              { key: "group", icon: <BorderOutlined />, label: "Group", extra: hasNodes ? "a frame for nodes; collapsible" : "add a node first",
+                disabled: !hasNodes, onClick: addGroup },
+            ] : []),
           ],
         }}
       >
-        <Button type="primary" size={size} icon={<PlusOutlined />}>New node</Button>
+        <Button type="primary" size={size} icon={<PlusOutlined />}>Add</Button>
       </Dropdown>
     );
 
@@ -332,7 +343,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
         </>
       }
     >
-      {newNode()}
+      {addMenu()}
     </Empty>
   ) : mode === "board" || !current ? (
     <Board
@@ -585,41 +596,6 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                         { key: "settings", label: <span><SettingOutlined /> Settings</span> },
                       ]),
                     ]}
-                    tabBarExtraContent={shownTab === "config" ? (
-                      <Flex gap={8}>
-                        {mode === "list" && visible.length > 1 && (
-                          <Button size="small" icon={anyExpanded ? <CompressOutlined /> : <ExpandOutlined />} onClick={() => setAllCollapsed(!!anyExpanded)}>
-                            {anyExpanded ? "Collapse all" : "Expand all"}
-                          </Button>
-                        )}
-                        <Segmented
-                          size="small"
-                          value={mode}
-                          onChange={(v) => setMode(v as "board" | "list")}
-                          options={[
-                            { value: "board", icon: <ApartmentOutlined />, label: "Board" },
-                            { value: "list", icon: <BarsOutlined />, label: "List" },
-                          ]}
-                        />
-                        {current && (
-                          <Tooltip title={shownNodes.length === 0 && visibleTriggers.length === 0 ? "Add a node first" : "A frame to put nodes in; it can be collapsed"}>
-                            <Button
-                              size="small"
-                              className="btn-soft-primary"
-                              icon={<BorderOutlined />}
-                              disabled={shownNodes.length === 0 && visibleTriggers.length === 0}
-                              onClick={() => {
-                                if (mode !== "board") setMode("board");
-                                setGroupRequest((n) => n + 1);
-                              }}
-                            >
-                              New group
-                            </Button>
-                          </Tooltip>
-                        )}
-                        {newNode("small")}
-                      </Flex>
-                    ) : null}
                   />
                 )}
 
@@ -662,7 +638,34 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                   <ProjectHistory projectId={current.id} agents={visible} triggers={visibleTriggers} />
                 ) : current ? (
                   <div className="config-split">
-                    <div className={`config-main ${mode === "list" ? "config-main-scroll" : ""}`}>{configView}</div>
+                    <div className={`config-main ${mode === "list" ? "config-main-scroll" : ""}`}>
+                      {hasNodes && (
+                        <Flex gap={8} className={`config-toolbar ${mode}`}>
+                          <Dropdown
+                            trigger={["click"]}
+                            menu={{
+                              selectable: true,
+                              selectedKeys: [mode],
+                              items: [
+                                { key: "board", icon: <ApartmentOutlined />, label: "Board", onClick: () => setMode("board") },
+                                { key: "list", icon: <BarsOutlined />, label: "List", onClick: () => setMode("list") },
+                                ...(mode === "list" && visible.length > 1 ? [
+                                  { type: "divider" as const },
+                                  { key: "collapse", icon: anyExpanded ? <CompressOutlined /> : <ExpandOutlined />,
+                                    label: anyExpanded ? "Collapse all" : "Expand all", onClick: () => setAllCollapsed(!!anyExpanded) },
+                                ] : []),
+                              ],
+                            }}
+                          >
+                            <Button size="small" icon={mode === "board" ? <ApartmentOutlined /> : <BarsOutlined />}>
+                              {mode === "board" ? "Board" : "List"} <DownOutlined style={{ fontSize: 10 }} />
+                            </Button>
+                          </Dropdown>
+                          {addMenu("small")}
+                        </Flex>
+                      )}
+                      {configView}
+                    </div>
                     <AssistantPanel key={`${current.id}-${assistantProvider}`} project={current} provider={assistantProvider}
                       available={providers[assistantProvider]} onChanged={refresh} />
                   </div>

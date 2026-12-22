@@ -206,7 +206,7 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
               style={{ marginBottom: 16 }}
               title={<>Item types and their actions are set on <b>To inbox</b> nodes now</>}
               description={<>On the board, drag from a node's right handle into empty space and choose <i>To inbox</i>, or use
-                New node → To inbox. Its documents then arrive as that type, with the node's actions.</>}
+                Add → To inbox. Its documents then arrive as that type, with the node's actions.</>}
             />
             {(inbox.types ?? []).length > 0 && (
               <Form.Item
