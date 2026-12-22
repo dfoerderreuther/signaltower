@@ -37,3 +37,22 @@ test("shell terminals retain native Shift+Enter handling", () => {
   assert.equal(handleTerminalKey(event, () => assert.fail("unexpected input"), false), true);
   assert.equal(prevented(), false);
 });
+
+test("Option characters of the keyboard layout (German Mac: Option+L is @) are typed, not Meta", () => {
+  for (const ch of ["@", "[", "]", "{", "}", "|", "\\", "~"]) {
+    const sent: string[] = [];
+    for (const type of ["keydown", "keypress", "keyup"]) {
+      const { event, prevented } = key({ type, key: ch, shiftKey: false, altKey: true });
+      assert.equal(handleTerminalKey(event, (data) => sent.push(data), false), false);
+      assert.equal(prevented(), true);
+    }
+    assert.deepEqual(sent, [ch]);
+  }
+});
+
+test("other Option keys stay Meta shortcuts", () => {
+  for (const overrides of [{ key: "π" }, { key: "p" }, { key: "@", ctrlKey: true }, { key: "@", metaKey: true }]) {
+    const { event } = key({ shiftKey: false, altKey: true, ...overrides });
+    assert.equal(handleTerminalKey(event, () => assert.fail("unexpected input"), false), true);
+  }
+});
