@@ -157,7 +157,7 @@ export interface Trigger {
   group_id: string | null;
   last_fired: { at: number; file: string | null; result: string } | null;
   next_run: number | null;
-  /** Watch triggers with a folder pattern: files matching it right now (the queue), oldest first. */
+  /** Watch / after triggers with a folder pattern: files matching it right now (the queue), oldest first. */
   backlog?: { count: number; files: string[] } | null;
 }
 

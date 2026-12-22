@@ -296,20 +296,24 @@ _backlog: dict[str, tuple[float, dict | None]] = {}  # trigger id -> (when count
 
 
 def backlog(t: dict) -> dict | None:
-    """Files matching a watch trigger's pattern right now, e.g. change requests in implement/queue/:
-    {count, files (oldest first, at most BACKLOG_LISTED)}. Only for patterns with a folder, so the
-    count never walks the whole project. Cached for a few seconds: the board polls."""
-    if t["when"] != "watch" or not t.get("pattern") or not scan_dirs(t["pattern"])[0]:
+    """Files matching a watch or after trigger's pattern right now, e.g. change requests in
+    implement/queue/: {count, files (oldest first, at most BACKLOG_LISTED)}. The folder is the
+    project's (watch) or the source node's (after). Only for patterns with a folder, so the count
+    never walks a whole project. Cached for a few seconds: the board polls."""
+    if t["when"] not in ("watch", "after") or t.get("to_inbox") or not t.get("pattern") or not scan_dirs(t["pattern"])[0]:
         return None
     now = time.time()
     cached = _backlog.get(t["id"])
     if cached and now - cached[0] < BACKLOG_TTL:
         return cached[1]
-    project = store.get_project(t["project_id"]) or {}
+    if t["when"] == "after":
+        source = store.get_agent(t["source_id"]) if t.get("source_id") else None
+        folder = source.get("home_dir") if source else None
+    else:
+        folder = (store.get_project(t["project_id"]) or {}).get("folder")
     result = None
-    if project.get("folder"):
-        root = Path(project["folder"])
-        files, _ = _changed_files(root, 0, scan_dirs(t["pattern"])[0])
+    if folder:
+        files, _ = _changed_files(Path(folder), 0, scan_dirs(t["pattern"])[0])
         hits = [rel for rel, _ in files if matches(rel, t["pattern"])]
         result = {"count": len(hits), "files": hits[:BACKLOG_LISTED]}
     _backlog[t["id"]] = (now, result)

@@ -27,9 +27,18 @@ class BacklogTests(unittest.TestCase):
         self.assertEqual(out["count"], 2)
         self.assertEqual(len(out["files"]), 2)
 
+    def test_after_trigger_counts_in_the_source_folder(self):
+        with tempfile.TemporaryDirectory() as root:
+            Path(root, "implement/queue").mkdir(parents=True)
+            Path(root, "implement/queue/cr.md").write_text("x")
+            t = {"id": "after", "when": "after", "source_id": "s", "pattern": "implement/queue/*.md", "project_id": "p"}
+            with patch.object(triggers.store, "get_agent", return_value={"id": "s", "home_dir": root}):
+                self.assertEqual(triggers.backlog(t), {"count": 1, "files": ["implement/queue/cr.md"]})
+
     def test_no_backlog_without_a_folder_or_for_other_kinds(self):
         for t in ({"id": "a", "when": "watch", "pattern": "*.md", "project_id": "p"},
-                  {"id": "b", "when": "after", "pattern": "out/*.md", "project_id": "p"}):
+                  {"id": "b", "when": "schedule", "pattern": "out/*.md", "project_id": "p"},
+                  {"id": "c", "when": "after", "pattern": "out/*.md", "project_id": "p", "to_inbox": {"type": "x"}}):
             with self.subTest(t=t["id"]):
                 self.assertIsNone(triggers.backlog(t))
 
