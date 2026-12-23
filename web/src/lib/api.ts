@@ -420,6 +420,9 @@ export const api = {
   listFiles: (project: string, path = "") =>
     request<{ path: string; entries: FileEntry[]; truncated: boolean }>("GET", `/api/projects/${project}/files?path=${encodeURIComponent(path)}`),
   readFile: (project: string, path: string) => request<FileContent>("GET", `/api/projects/${project}/file?path=${encodeURIComponent(path)}`),
+  docFavorites: (project: string) => request<{ favorites: string[] }>("GET", `/api/projects/${project}/docs/favorites`),
+  setDocFavorite: (project: string, path: string, favorite: boolean) =>
+    request<{ favorites: string[] }>("POST", `/api/projects/${project}/docs/favorites`, { path, favorite }),
   openReadme: (project: string) => request<FileContent>("POST", `/api/projects/${project}/readme`),
   writeFile: (project: string, path: string, text: string, mtime?: number | null) =>
     request<FileEntry>("PUT", `/api/projects/${project}/file`, { path, text, mtime: mtime ?? null }),

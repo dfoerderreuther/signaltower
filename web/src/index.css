@@ -960,5 +960,13 @@ body {
 }
 
 /* markdown editor fills the viewer */
+.docs-favorites { padding: 4px 0 0; border-bottom: 1px solid #1b2029; }
+.docs-section { padding: 6px 12px 4px; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: #5d6576; }
+.docs-fav { height: 26px; padding-left: 12px; }
+.docs-fav-dir { color: #5d6576; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.docs-star { margin-left: auto; display: inline-flex; color: #5d6576; opacity: 0; padding: 0 2px; }
+.fb-node:hover .docs-star, .docs-star.on { opacity: 1; }
+.docs-star.on { color: #ffb84d; }
+.docs-star:hover { color: #ffb84d; }
 .fb-md-live { height: 100%; }
 .fb-md-live .cm-editor { height: 100%; }

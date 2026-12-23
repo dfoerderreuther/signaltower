@@ -126,6 +126,65 @@ async def open_readme(project_id: str):
     return await read_file(project_id, "README.md")
 
 
+DOCS_FILE = "docs.yaml"  # in .agentsproject: favorite documents of the Docs tab
+
+
+def _favorites_path(root: Path) -> Path:
+    return store._apdir(root) / DOCS_FILE
+
+
+def _read_favorites(root: Path) -> list[str]:
+    try:
+        raw = store._read_yaml(_favorites_path(root)).get("favorites") or []
+    except store.StoreError:
+        return []
+    return [x for x in raw if isinstance(x, str)] if isinstance(raw, list) else []
+
+
+def _write_favorites(root: Path, favorites: list[str]) -> None:
+    store._write_yaml(_favorites_path(root), {"favorites": favorites}, "Favorite documents in the Docs tab")
+
+
+@router.get("/docs/favorites")
+async def get_favorites(project_id: str):
+    root = _root(project_id)
+    return {"favorites": [f for f in _read_favorites(root) if (root / f).is_file()]}
+
+
+class FavoriteIn(BaseModel):
+    path: str = Field(min_length=1, max_length=1000)
+    favorite: bool = True
+
+
+@router.post("/docs/favorites")
+async def set_favorite(project_id: str, body: FavoriteIn):
+    root, p = _resolve(project_id, body.path)
+    if not p.is_file() or p.suffix.lower() not in (".md", ".markdown", ".mdx"):
+        raise HTTPException(400, "Only markdown files can be favorites")
+    rel = _rel(root, p)
+    favorites = [f for f in _read_favorites(root) if f != rel]
+    if body.favorite:
+        favorites.append(rel)
+    _write_favorites(root, favorites)
+    return {"favorites": [f for f in favorites if (root / f).is_file()]}
+
+
+def _forget_favorites(root: Path, rel: str, new: str | None = None) -> None:
+    """Keep favorites in step when a file or folder is deleted (new=None) or moved."""
+    favorites = _read_favorites(root)
+    if not favorites:
+        return
+    out = []
+    for f in favorites:
+        if f == rel or f.startswith(rel + "/"):
+            if new is None:
+                continue
+            f = new + f[len(rel):]
+        out.append(f)
+    if out != favorites:
+        _write_favorites(root, out)
+
+
 @router.get("/raw")
 async def raw_file(project_id: str, path: str, download: bool = False):
     _, p = _resolve(project_id, path)
@@ -194,6 +253,7 @@ async def move(project_id: str, body: MoveIn):
         raise HTTPException(400, "Can't move a folder into itself")
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(src), str(dst))
+    _forget_favorites(root, _rel(root, src), _rel(root, dst))
     return _entry(root, dst)
 
 
@@ -206,3 +266,4 @@ async def delete(project_id: str, path: str = Query(min_length=1)):
         shutil.rmtree(p)
     else:
         p.unlink()
+    _forget_favorites(root, _rel(root, p))
