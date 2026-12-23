@@ -134,7 +134,8 @@ existing content is preserved. The leftmost **Docs** tab lists the project's fol
 Markdown files on the left and opens the selected document in the Markdown editor on the right.
 It opens `README.md` first and creates it if it is missing; you can create Markdown files and
 folders there and delete Markdown files. The ☆ next to a Markdown file makes it a favorite;
-favorites are listed above the files and saved in `.agentsproject/docs.yaml`. Conversation state
+favorites are listed above the files and saved in `.agentsproject/docs.yaml`. `README.md` is a
+favorite until you remove it. Conversation state
 and node runtime folders are excluded. **Initialize Signal Tower repository** in the Git tab creates
 Git only after confirmation; it does not configure a remote.
 
@@ -204,6 +205,10 @@ dependency/build folders and symlinks; Files can open a validated repository bey
   Other text is in CodeMirror with syntax highlighting, images inline, binary or large files (over
   2 MB) as download. A copy button next to download copies the text, unsaved edits included. Save with ⌘S; if
   the file changed on disk meanwhile (an agent wrote it), you choose to overwrite or reload.
+  **Uploads:** drop files from your computer on the tree or on the drop zone below it (or click the
+  zone to choose files). They go into the folder row under the pointer, otherwise into the selected
+  folder (or the folder of the selected file), otherwise into the project folder. Existing files
+  are only replaced after you confirm; dropped folders are skipped; at most 1 GB per file.
   All paths are confined to the project folder (`..` and symlinks pointing outside are refused;
   deleting a symlink removes only the link). HTML/SVG are never rendered from the app's origin.
 - **Model.** Choose an alias (`opus`, `sonnet`, `haiku`, `fable`) or type a full model name; it is

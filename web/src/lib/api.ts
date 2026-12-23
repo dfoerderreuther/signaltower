@@ -395,7 +395,29 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
+/** Upload one file as raw body; 409 when it exists and overwrite is false. */
+async function uploadFile(project: string, path: string, file: Blob, overwrite = false): Promise<FileEntry> {
+  const res = await fetch(`/api/projects/${project}/upload?path=${encodeURIComponent(path)}${overwrite ? "&overwrite=true" : ""}`, {
+    method: "PUT",
+    credentials: "same-origin",
+    headers: { "content-type": "application/octet-stream" },
+    body: file,
+  });
+  if (!res.ok) {
+    let msg = res.statusText;
+    try {
+      const data = await res.json();
+      if (typeof data.detail === "string") msg = data.detail;
+    } catch {
+      /* ignore */
+    }
+    throw new ApiError(res.status, msg);
+  }
+  return res.json();
+}
+
 export const api = {
+  uploadFile,
   me: () => request<{ fs_root: string; shell: string; providers: { claude: boolean; github: boolean; openrouter: boolean }; assistant_provider: AssistantProvider; openrouter_keys: string[] }>("GET", "/api/me"),
   assistant: (project: string, after = 0) =>
     request<{ entries: TranscriptEntry[]; seq: number; runtime: Agent["runtime"]; provider: AssistantProvider }>("GET", `/api/projects/${project}/assistant?after=${after}`),

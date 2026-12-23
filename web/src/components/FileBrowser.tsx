@@ -15,6 +15,7 @@ import {
   ReloadOutlined,
   CodeOutlined,
   FolderOpenOutlined,
+  CloudUploadOutlined,
 } from "@ant-design/icons";
 import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from "react-arborist";
 import { api, type FileEntry, type Project, type RepositoryInfo } from "../lib/api";
@@ -93,6 +94,9 @@ export default function FileBrowser({ project, onClose, initialPath }: Props) {
   const [newName, setNewName] = useState("");
   const [suggestion, setSuggestion] = useState<FNode | null>(null);
   const [repositoryBusy, setRepositoryBusy] = useState(false);
+  const [dropOver, setDropOver] = useState<string | null>(null); // folder a drag hovers ("" = project folder)
+  const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const prompted = useRef(new Set<string>());
   const dirty = useRef(false);
   const tree = useRef<TreeApi<FNode>>(null);
@@ -208,6 +212,79 @@ export default function FileBrowser({ project, onClose, initialPath }: Props) {
     }
   }
 
+  /** Folder a drop lands in: the folder row under the pointer, the folder of a file row,
+   * or else the selected folder (project folder when nothing is selected). */
+  function dropDir(e: React.DragEvent): string {
+    const row = (e.target as HTMLElement).closest<HTMLElement>("[data-path]");
+    if (row) return row.dataset.dir === "1" ? row.dataset.path! : parentOf(row.dataset.path!);
+    return targetDir;
+  }
+
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
+
+  function onDragOver(e: React.DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    const dir = dropDir(e);
+    if (dir !== dropOver) setDropOver(dir);
+  }
+
+  function onDrop(e: React.DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    const dir = dropDir(e);
+    setDropOver(null);
+    // Folders dropped from the OS show up as entries that aren't files; skip them.
+    const items = Array.from(e.dataTransfer.items ?? []);
+    const files = items.length
+      ? items.filter((i) => i.kind === "file" && i.webkitGetAsEntry?.()?.isFile !== false).map((i) => i.getAsFile()).filter((f): f is File => !!f)
+      : Array.from(e.dataTransfer.files);
+    if (!files.length) return void message.warning("Drop files, not folders");
+    if (files.length < (items.length || files.length)) message.info("Folders are skipped; only files are uploaded");
+    upload(dir, files);
+  }
+
+  async function upload(dir: string, files: File[]) {
+    const list = files;
+    setUploading({ done: 0, total: list.length });
+    let ok = 0;
+    const exists: File[] = [];
+    for (const f of list) {
+      try {
+        await api.uploadFile(project.id, join(dir, f.name), f);
+        ok++;
+      } catch (e) {
+        if ((e as { status?: number }).status === 409) exists.push(f);
+        else message.error(`${f.name}: ${(e as Error).message}`);
+      }
+      setUploading((u) => u && { ...u, done: u.done + 1 });
+    }
+    setUploading(null);
+    await load(dir);
+    if (dir) tree.current?.open(dir);
+    if (ok) message.success(`Uploaded ${ok} file${ok === 1 ? "" : "s"} to ${dir || "the project folder"}`);
+    if (exists.length) {
+      modal.confirm({
+        title: exists.length === 1 ? `${exists[0].name} already exists` : `${exists.length} files already exist`,
+        content: <>Replace {exists.length === 1 ? "it" : <>{exists.map((f) => f.name).join(", ")}</>} in {dir || "the project folder"}?</>,
+        okText: "Replace",
+        okButtonProps: { danger: true },
+        onOk: async () => {
+          for (const f of exists) {
+            try {
+              await api.uploadFile(project.id, join(dir, f.name), f, true);
+            } catch (e) {
+              message.error(`${f.name}: ${(e as Error).message}`);
+            }
+          }
+          await load(dir);
+          message.success(`Replaced ${exists.length} file${exists.length === 1 ? "" : "s"}`);
+        },
+      });
+    }
+  }
+
   async function remove(node: FNode) {
     try {
       await api.deleteFile(project.id, node.id);
@@ -258,7 +335,9 @@ export default function FileBrowser({ project, onClose, initialPath }: Props) {
       <div
         ref={dragHandle}
         style={style}
-        className={`fb-node ${node.isSelected ? "selected" : ""} ${open === d.id ? "open" : ""} ${d.repository ? "fb-repository" : ""}`}
+        data-path={d.id}
+        data-dir={d.dir ? "1" : "0"}
+        className={`fb-node ${node.isSelected ? "selected" : ""} ${open === d.id ? "open" : ""} ${d.repository ? "fb-repository" : ""} ${d.dir && dropOver === d.id ? "drop-target" : ""}`}
         onClick={() => d.dir && node.toggle()}
         onDoubleClick={(e) => {
           e.stopPropagation();
@@ -355,6 +434,12 @@ export default function FileBrowser({ project, onClose, initialPath }: Props) {
               )}
             </Flex>
           )}
+          <div
+            className={`fb-drop-area ${dropOver !== null ? "dragging" : ""}`}
+            onDragOver={onDragOver}
+            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropOver(null); }}
+            onDrop={onDrop}
+          >
           <div ref={box} className="fb-tree">
             <Tree<FNode>
               ref={tree}
@@ -378,6 +463,20 @@ export default function FileBrowser({ project, onClose, initialPath }: Props) {
             >
               {Node}
             </Tree>
+          </div>
+          <div className="fb-drop" role="button" tabIndex={0} onClick={() => picker.current?.click()}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && picker.current?.click()}>
+            <CloudUploadOutlined />
+            <span>
+              {uploading ? `Uploading ${uploading.done}/${uploading.total}…`
+                : <>Drop files or click to upload to <b className="mono">{(dropOver ?? targetDir) || "project folder"}</b></>}
+            </span>
+          </div>
+          <input ref={picker} type="file" multiple hidden onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            if (files.length) upload(targetDir, files);
+          }} />
           </div>
           </>
           )}

@@ -9,7 +9,7 @@ import os
 import shutil
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -133,9 +133,15 @@ def _favorites_path(root: Path) -> Path:
     return store._apdir(root) / DOCS_FILE
 
 
+DEFAULT_FAVORITES = ["README.md"]  # until the project saves its own list
+
+
 def _read_favorites(root: Path) -> list[str]:
+    path = _favorites_path(root)
+    if not path.exists():
+        return list(DEFAULT_FAVORITES)
     try:
-        raw = store._read_yaml(_favorites_path(root)).get("favorites") or []
+        raw = store._read_yaml(path).get("favorites") or []
     except store.StoreError:
         return []
     return [x for x in raw if isinstance(x, str)] if isinstance(raw, list) else []
@@ -233,6 +239,37 @@ async def create(project_id: str, body: CreateIn):
     else:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.touch()
+    return _entry(root, p)
+
+
+MAX_UPLOAD = 1024 * 1024 * 1024  # 1 GiB per file
+
+
+@router.put("/upload", status_code=201)
+async def upload(project_id: str, request: Request, path: str = Query(min_length=1, max_length=1000), overwrite: bool = False):
+    """Store the raw request body as a file. The folder is created if needed; an existing
+    file is only replaced with overwrite=true."""
+    root, p = _resolve(project_id, path, must_exist=False)
+    if p.is_dir():
+        raise HTTPException(400, "Is a folder")
+    if p.exists() and not overwrite:
+        raise HTTPException(409, f"{p.name} already exists")
+    length = request.headers.get("content-length")
+    if length and length.isdigit() and int(length) > MAX_UPLOAD:
+        raise HTTPException(413, "File is larger than 1 GB")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.upload")
+    size = 0
+    try:
+        with tmp.open("wb") as f:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_UPLOAD:
+                    raise HTTPException(413, "File is larger than 1 GB")
+                f.write(chunk)
+        os.replace(tmp, p)
+    finally:
+        tmp.unlink(missing_ok=True)
     return _entry(root, p)
 
 

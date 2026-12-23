@@ -461,6 +461,13 @@ body {
 .fb-side { width: 300px; min-width: 220px; display: flex; flex-direction: column; border-right: 1px solid #1b2029; background: #0e1015; resize: horizontal; overflow: hidden; }
 .fb-toolbar { padding: 6px 8px; border-bottom: 1px solid #1b2029; }
 .fb-tree { flex: 1; min-height: 0; padding-top: 4px; }
+.fb-drop-area { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.fb-drop-area.dragging { background: rgba(200, 245, 96, .03); }
+.fb-drop { margin: 8px; padding: 12px 10px; border: 1px dashed #2a3140; border-radius: 8px; color: #8a93a6; font-size: 12px; display: flex; align-items: center; gap: 8px; cursor: pointer; line-height: 1.35; }
+.fb-drop b { color: #c3c8d3; font-weight: 500; word-break: break-all; }
+.fb-drop .anticon { font-size: 18px; flex-shrink: 0; }
+.fb-drop:hover, .fb-drop-area.dragging .fb-drop { border-color: #c8f560; color: #c8f560; }
+.fb-node.drop-target { background: rgba(200, 245, 96, .12); outline: 1px solid #c8f560; }
 .fb-node { display: flex; align-items: center; gap: 6px; height: 100%; padding-right: 8px; cursor: pointer; border-radius: 6px; font-size: 13px; color: #c3c8d3; white-space: nowrap; }
 .fb-node:hover { background: #161a22; }
 .fb-node.selected { background: #1e2430; color: #e7e9ee; }
