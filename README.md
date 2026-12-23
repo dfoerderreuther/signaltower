@@ -394,6 +394,13 @@ Shell node tools expose `shutdown_command`, `autostart` and `open_url` for readi
 `stop_node` runs the configured shutdown command before terminating remaining managed processes.
 `get_project` shows `shutdown_timeout`; `update_project` changes it in seconds.
 
+Groups: `create_group` (with `members`: nodes and triggers moved in and laid out along their triggers,
+the group sized to fit), `update_group` (rename, describe, recolour, collapse, `add` / `remove` members,
+`arrange` to lay them out again) and `delete_group` (members stay). `create_node` and `create_trigger`
+take `group` to add the new one to a group. `get_project` lists the groups with their members. The
+assistant groups nodes that form a flow of their own; it leaves existing groups alone unless asked.
+The same move-in is `POST /api/groups/{id}/members` (`add`, `remove`, `arrange`).
+
 ### Collapsing groups
 
 The **−** in a group's label collapses it into one card (name, number of nodes and triggers, how many are

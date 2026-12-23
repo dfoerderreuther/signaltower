@@ -34,10 +34,16 @@ server = MCPServer(
         "Configuration of the Signal Tower console. A project has nodes (Claude agents, GitHub Copilot agents, OpenRouter agents, "
         "shell jobs and services) and triggers (after a node finishes, on a schedule, when files change, "
         "when an inbox item arrives) that prompt or start target nodes. Start with list_projects and "
-        "get_project. Refer to nodes and triggers by name or id. Shell nodes support shutdown_command "
+        "get_project. Refer to nodes and triggers by name or id. Groups are frames on the board for nodes and "
+        "triggers that belong together: when a set of them forms its own part of the project (e.g. a review "
+        "flow next to a deploy flow), put them in a group (create_group, or group= on create_node / "
+        "create_trigger). Shell nodes support shutdown_command "
         "and autostart; stop_node runs the shutdown command before terminating remaining processes."
     ),
 )
+
+
+GROUP_COLORS = ["#d4ff5c", "#4dd8ff", "#ffb84d", "#b18cff", "#5cf2a5", "#ff7ad9", "#7c9cff", "#ff6b6b"]  # the board's swatches
 
 
 # --- http ------------------------------------------------------------------------------
@@ -152,9 +158,31 @@ async def _free_spot(project_id: str) -> tuple[float, float]:
     """Right of the right-most node on the board."""
     nodes = [n for n in await _call("GET", "/api/agents") if n["project_id"] == project_id and n.get("board_x") is not None and not n.get("group_id")]
     ts = [t for t in await _call("GET", "/api/triggers") if t["project_id"] == project_id and t.get("board_x") is not None]
-    xs = [n["board_x"] for n in nodes] + [t["board_x"] for t in ts]
-    ys = [n["board_y"] for n in nodes] + [t["board_y"] for t in ts]
-    return ((max(xs) + 300) if xs else 80.0, (min(ys) if ys else 80.0))
+    ts = [t for t in ts if not t.get("group_id")]
+    gs = [g for g in await _call("GET", "/api/groups") if g["project_id"] == project_id]
+    xs = [n["board_x"] + 300 for n in nodes] + [t["board_x"] + 300 for t in ts] + [g["x"] + g["width"] + 80 for g in gs]
+    ys = [n["board_y"] for n in nodes] + [t["board_y"] for t in ts] + [g["y"] for g in gs]
+    return (max(xs) if xs else 80.0, (min(ys) if ys else 80.0))
+
+
+async def _group(ref: str, project_id: str) -> dict:
+    gs = [g for g in await _call("GET", "/api/groups") if g["project_id"] == project_id]
+    return _match([g | {"slug": g["id"]} for g in gs], ref, "group")
+
+
+async def _member_ids(project_id: str, refs: list[str]) -> list[str]:
+    """Nodes and triggers of the project by name or id."""
+    items = [n for n in await _call("GET", "/api/agents") if n["project_id"] == project_id]
+    items += [t | {"slug": t.get("slug") or t["id"]} for t in await _call("GET", "/api/triggers") if t["project_id"] == project_id]
+    return [_match(items, r, "node or trigger")["id"] for r in refs]
+
+
+def _group_out(g: dict, names: dict[str, str], members: list[str]) -> dict:
+    out = {"id": g["id"], "name": g["name"], "color": g["color"], "collapsed": bool(g.get("collapsed")),
+           "members": [names.get(i, i) for i in members]}
+    if g.get("description"):
+        out["description"] = g["description"]
+    return out
 
 
 # --- read ------------------------------------------------------------------------------
@@ -168,17 +196,21 @@ async def list_projects() -> list[dict]:
 
 @server.tool()
 async def get_project(project: str) -> dict:
-    """A project with all its nodes (type, prompt, model, status, last run) and triggers
-    (when, source, targets, pattern, cron, prompt). Includes shell startup/shutdown commands,
+    """A project with all its nodes (type, prompt, model, status, last run), triggers
+    (when, source, targets, pattern, cron, prompt) and groups (name, members). Includes shell startup/shutdown commands,
     autostart and the project's shutdown_timeout. project: name or id."""
     p = await _project(project)
     nodes = [n for n in await _call("GET", "/api/agents") if n["project_id"] == p["id"]]
     ts = [t for t in await _call("GET", "/api/triggers") if t["project_id"] == p["id"]]
-    names = {n["id"]: n["name"] for n in nodes}
+    gs = [g for g in await _call("GET", "/api/groups") if g["project_id"] == p["id"]]
+    names = {n["id"]: n["name"] for n in nodes} | {t["id"]: t["name"] for t in ts}
+    gnames = {g["id"]: g["name"] for g in gs}
+    with_group = lambda out, item: out | ({"group": gnames[item["group_id"]]} if item.get("group_id") in gnames else {})  # noqa: E731
     return {
         "project": {k: p.get(k) for k in ("id", "name", "folder", "description", "paused", "inbox", "shutdown_timeout", "error")},
-        "nodes": [_node_out(n) for n in nodes],
-        "triggers": [_trigger_out(t, names) for t in ts],
+        "nodes": [with_group(_node_out(n), n) for n in nodes],
+        "triggers": [with_group(_trigger_out(t, names), t) for t in ts],
+        "groups": [_group_out(g, names, [i["id"] for i in [*nodes, *ts] if i.get("group_id") == g["id"]]) for g in gs],
     }
 
 
@@ -276,6 +308,7 @@ async def create_node(
     show_tab: bool | None = None,
     workdir: str | None = None,
     color: str | None = None,
+    group: str | None = None,
     x: float | None = None,
     y: float | None = None,
 ) -> dict:
@@ -302,8 +335,10 @@ async def create_node(
     open_url: shells only; optional HTTP(S) URL linked on the node and opened in a new browser tab
     after the user clicks Start or Restart. Automatic and MCP starts do not open it. "" disables it.
     workdir: subfolder of the project folder (created if missing); default the project folder.
+    group: name or id of a group to put it in (placed inside, the group grows to fit).
     x, y: board position; default right of the existing nodes."""
     p = await _project(project)
+    g = await _group(group, p["id"]) if group else None
     if x is None or y is None:
         x, y = await _free_spot(p["id"])
     body = _clean({
@@ -320,7 +355,11 @@ async def create_node(
     if workdir and workdir.strip("./"):
         body["home_dir"] = str(Path(p["folder"]) / workdir.strip("/"))
         body["create_home"] = True
-    return _node_out(await _call("POST", "/api/agents", body))
+    n = await _call("POST", "/api/agents", body)
+    if g:
+        await _call("POST", f"/api/groups/{g['id']}/members", {"add": [n["id"]]})
+        return _node_out(n) | {"group": g["name"]}
+    return _node_out(n)
 
 
 @server.tool()
@@ -387,6 +426,7 @@ async def create_trigger(
     prompt: str = "",
     name: str | None = None,
     enabled: bool = True,
+    group: str | None = None,
     x: float | None = None,
     y: float | None = None,
 ) -> dict:
@@ -395,8 +435,10 @@ async def create_trigger(
     schedule (cron, e.g. "0 8 * * 1-5"), watch (files matching pattern change), inbox (new inbox item).
     prompt: optional; empty = each target runs its own prompt.md. With placeholders it builds the
     prompt from the event: {file}, {filename}, {last_line} and {content} of the file, {files},
-    {source}, {project}. For OpenRouter targets it is the user prompt next to their system prompt."""
+    {source}, {project}. For OpenRouter targets it is the user prompt next to their system prompt.
+    group: name or id of a group to put it in (usually the group of its source and targets)."""
     p = await _project(project)
+    g = await _group(group, p["id"]) if group else None
     nodes = [n for n in await _call("GET", "/api/agents") if n["project_id"] == p["id"]]
     target_ids = [_match(nodes, t, "node")["id"] for t in targets]
     source_id = _match(nodes, source, "node")["id"] if source else None
@@ -409,7 +451,11 @@ async def create_trigger(
     body = _clean({"project_id": p["id"], "when": when, "target_ids": target_ids, "source_id": source_id, "pattern": pattern,
                    "cron": cron, "prompt": prompt, "name": name, "enabled": enabled, "board_x": x, "board_y": y})
     t = await _call("POST", "/api/triggers", body)
-    return _trigger_out(t, {n["id"]: n["name"] for n in nodes})
+    out = _trigger_out(t, {n["id"]: n["name"] for n in nodes})
+    if g:
+        await _call("POST", f"/api/groups/{g['id']}/members", {"add": [t["id"]]})
+        out["group"] = g["name"]
+    return out
 
 
 @server.tool()
@@ -442,7 +488,11 @@ async def create_to_inbox(
     body = _clean({"project_id": p["id"], "when": "after", "source_id": src["id"], "target_ids": [], "pattern": pattern,
                    "name": name, "to_inbox": {"type": item_type, "actions": acts}, "board_x": x, "board_y": y})
     t = await _call("POST", "/api/triggers", body)
-    return _trigger_out(t, {n["id"]: n["name"] for n in nodes})
+    out = _trigger_out(t, {n["id"]: n["name"] for n in nodes})
+    if g:
+        await _call("POST", f"/api/groups/{g['id']}/members", {"add": [t["id"]]})
+        out["group"] = g["name"]
+    return out
 
 
 @server.tool()
@@ -499,6 +549,65 @@ async def fire_trigger(trigger: str, project: str | None = None) -> str:
     t = await _trigger(trigger, project)
     await _call("POST", f"/api/triggers/{t['id']}/fire")
     return f"Fired {t['name']}"
+
+
+# --- groups ----------------------------------------------------------------------------
+@server.tool()
+async def create_group(project: str, name: str, members: list[str] | None = None, description: str | None = None,
+                       color: str | None = None, x: float | None = None, y: float | None = None) -> dict:
+    """Create a group: a frame on the board for nodes and triggers that belong together and can be told
+    apart from the rest of the project (e.g. "Review" and "Deploy"). The user can collapse it to one card
+    and start or stop its nodes at once. Groups don't change how anything runs.
+    members: names or ids of nodes and triggers to move in (laid out inside along their triggers; the
+    group is sized to fit). Put a trigger in the group of the nodes it connects.
+    description: shown at the top of the group. color: hex, default a free one.
+    x, y: board position; default right of everything on the board. Run auto_layout afterwards."""
+    p = await _project(project)
+    if x is None or y is None:
+        x, y = await _free_spot(p["id"])
+    if not color:
+        used = {g["color"] for g in await _call("GET", "/api/groups") if g["project_id"] == p["id"]}
+        color = next((c for c in GROUP_COLORS if c not in used), GROUP_COLORS[0])
+    g = await _call("POST", "/api/groups", _clean({"project_id": p["id"], "name": name, "color": color, "x": x, "y": y,
+                                                   "width": 320, "height": 200, "description": description}))
+    ids = await _member_ids(p["id"], members or [])
+    if ids:
+        await _call("POST", f"/api/groups/{g['id']}/members", {"add": ids, "arrange": True})
+    return await _group_info(g["id"], p["id"])
+
+
+@server.tool()
+async def update_group(group: str, project: str, name: str | None = None, description: str | None = None,
+                       color: str | None = None, collapsed: bool | None = None, add: list[str] | None = None,
+                       remove: list[str] | None = None, arrange: bool = False) -> dict:
+    """Change a group. add / remove: names or ids of nodes and triggers to move in or out (added ones go
+    below the members already inside; removed ones keep their place on the board). arrange: lay out
+    all members again. description "" clears it. collapsed: show the group as one small card."""
+    p = await _project(project)
+    g = await _group(group, p["id"])
+    body = _clean({"name": name, "description": description, "color": color, "collapsed": collapsed})
+    if body:
+        await _call("PATCH", f"/api/groups/{g['id']}", body)
+    if add or remove or arrange:
+        await _call("POST", f"/api/groups/{g['id']}/members",
+                    {"add": await _member_ids(p["id"], add or []), "remove": await _member_ids(p["id"], remove or []), "arrange": arrange})
+    return await _group_info(g["id"], p["id"])
+
+
+@server.tool()
+async def delete_group(group: str, project: str) -> str:
+    """Remove a group's frame. Its nodes and triggers stay where they are and keep working."""
+    p = await _project(project)
+    g = await _group(group, p["id"])
+    await _call("DELETE", f"/api/groups/{g['id']}")
+    return f"Removed the group {g['name']}; its members stay on the board"
+
+
+async def _group_info(group_id: str, project_id: str) -> dict:
+    g = next(x for x in await _call("GET", "/api/groups") if x["id"] == group_id)
+    items = [n for n in await _call("GET", "/api/agents") if n["project_id"] == project_id]
+    items += [t for t in await _call("GET", "/api/triggers") if t["project_id"] == project_id]
+    return _group_out(g, {i["id"]: i["name"] for i in items}, [i["id"] for i in items if i.get("group_id") == group_id])
 
 
 @server.tool()

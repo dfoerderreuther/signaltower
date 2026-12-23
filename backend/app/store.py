@@ -806,6 +806,70 @@ def update_group(group_id: str, data: dict) -> dict | None:
     return None
 
 
+GROUP_PAD = (24, 56, 24, 24)  # left, top (room for the label and description), right, bottom
+
+
+def set_group_members(group_id: str, add: list[str], remove: list[str] | None = None, arrange: bool = False) -> dict:
+    """Move nodes and triggers into a group, or out of it.
+    Added members are laid out along their triggers below the members already inside (or, with
+    arrange, all members are laid out again), and the group grows to fit them. Removed members keep
+    their place on the board (positions made absolute)."""
+    from .layout import AGENT, TRIGGER, arrange as arrange_ids
+
+    g = get_group(group_id)
+    if not g:
+        raise StoreError("Group not found")
+    p = _projects[g["project_id"]]
+    group = next(x for x in p["_board"]["groups"] if x["id"] == group_id)
+    nodes = p["_nodes"]
+    for i in [*add, *(remove or [])]:
+        if i not in nodes:
+            raise StoreError(f"Node {i} is not in this project")
+    entries = p["_board"]["nodes"]
+
+    def entry(i: str) -> dict:
+        return entries.setdefault(nodes[i]["slug"], {})
+
+    for i in remove or []:
+        e = entry(i)
+        if e.get("group") == group_id:
+            e["x"] = (e.get("x") or 0) + group["x"]
+            e["y"] = (e.get("y") or 0) + group["y"]
+            e.pop("group", None)
+    members = [i for i in nodes if entry(i).get("group") == group_id]
+    for i in add:
+        e = entry(i)
+        if e.get("group") and e["group"] != group_id:  # from another group: absolute first
+            other = next((x for x in p["_board"]["groups"] if x["id"] == e["group"]), None)
+            if other:
+                e["x"], e["y"] = (e.get("x") or 0) + other["x"], (e.get("y") or 0) + other["y"]
+        e["group"] = group_id
+    place = list(dict.fromkeys([*members, *add])) if arrange else [i for i in dict.fromkeys(add) if i not in members]
+    keep = [i for i in members if i not in place]
+
+    size = {i: TRIGGER if nodes[i]["kind"] == "trigger" else AGENT for i in nodes}
+    edges = []
+    for n in nodes.values():
+        if n["kind"] == "trigger":
+            if n.get("source_id"):
+                edges.append((n["source_id"], n["id"]))
+            edges += [(n["id"], t) for t in n.get("target_ids") or []]
+    left, top, right, bottom = GROUP_PAD
+    below = max((entry(i).get("y") or 0) + size[i][1] for i in keep) + 36 if keep else top
+    pset = set(place)
+    local = arrange_ids(place, [(a, b) for a, b in edges if a in pset and b in pset], {i: size[i] for i in place})
+    for i, (x, y) in local.items():
+        e = entry(i)
+        e["x"], e["y"] = round(left + x), round(below + y)
+    inside = [i for i in nodes if entry(i).get("group") == group_id]
+    if inside:
+        group["width"] = max(group.get("width") or 0, max((entry(i).get("x") or 0) + size[i][0] for i in inside) + right)
+        group["height"] = max(group.get("height") or 0, max((entry(i).get("y") or 0) + size[i][1] for i in inside) + bottom)
+    _save_board(p)
+    _reload(p["id"])
+    return get_group(group_id) | {"members": inside}
+
+
 def delete_group(group_id: str) -> None:
     """Remove the frame; members keep their place (positions made absolute)."""
     for p in _projects.values():

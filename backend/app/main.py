@@ -1013,6 +1013,20 @@ async def update_group(group_id: str, body: GroupUpdate, _: dict = Depends(requi
     return g
 
 
+class GroupMembersIn(BaseModel):
+    add: list[str] = Field(default_factory=list, max_length=500)
+    remove: list[str] = Field(default_factory=list, max_length=500)
+    arrange: bool = False  # lay out all members again (default: only the added ones, below the others)
+
+
+@app.post("/api/groups/{group_id}/members")
+async def group_members(group_id: str, body: GroupMembersIn, _: dict = Depends(require_user)):
+    """Move nodes and triggers into a group (laid out inside it, the group grows to fit) or out of it."""
+    if not store.get_group(group_id):
+        raise HTTPException(404, "Group not found")
+    return store.set_group_members(group_id, body.add, body.remove, body.arrange)
+
+
 @app.delete("/api/groups/{group_id}", status_code=204)
 async def delete_group(group_id: str, _: dict = Depends(require_user)):
     store.delete_group(group_id)
