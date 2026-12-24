@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { Tooltip } from "antd";
-import { LeftOutlined, RightOutlined } from "@ant-design/icons";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button, Tooltip } from "antd";
+import { DoubleLeftOutlined } from "@ant-design/icons";
 
 const storageKey = (key: string) => `signaltower.side-collapsed.${key}`;
 
@@ -30,14 +30,23 @@ export function useSideCollapsed(key: string, fallback = false): [boolean, () =>
   return [collapsed, toggle, set];
 }
 
-/** Thin bar between the left column and the content; click collapses or expands the column. */
-export default function SideHandle({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
-  const label = collapsed ? "Show list" : "Hide list";
+/** Hide button for the head of a left column, like the Assistant's. */
+export function SideHideButton({ onHide }: { onHide: () => void }) {
   return (
-    <Tooltip title={label} placement="right">
-      <button type="button" className={`fb-side-handle ${collapsed ? "collapsed" : ""}`} aria-label={label} aria-expanded={!collapsed} onClick={onToggle}>
-        {collapsed ? <RightOutlined /> : <LeftOutlined />}
-      </button>
+    <Tooltip title="Hide">
+      <Button type="text" size="small" aria-label="Hide list" icon={<DoubleLeftOutlined />} onClick={onHide} />
     </Tooltip>
+  );
+}
+
+/** A hidden left column: a narrow rail with its icon and a vertical label, like the Assistant's. */
+export function SideRail({ label, icon, onShow }: { label: string; icon: ReactNode; onShow: () => void }) {
+  return (
+    <div className="side-rail">
+      <Tooltip title={label} placement="right">
+        <Button type="text" aria-label={`Show ${label}`} icon={icon} onClick={onShow} />
+      </Tooltip>
+      <span className="side-rail-label" onClick={onShow}>{label}</span>
+    </div>
   );
 }

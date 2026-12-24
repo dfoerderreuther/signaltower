@@ -22,7 +22,7 @@ import { api, type FileEntry, type Project, type RepositoryInfo } from "../lib/a
 import { needsRepositoryExclusion, repositoryBadge, shouldSuggestExclusion } from "../lib/repositories";
 import FileViewer from "./FileViewer";
 import ErrorBoundary from "./ErrorBoundary";
-import SideHandle, { useSideCollapsed } from "./SideHandle";
+import { SideHideButton, SideRail, useSideCollapsed } from "./SideHandle";
 import { GitDiff, GitPanel } from "./GitPanel";
 import Terminal from "./Terminal";
 
@@ -394,7 +394,7 @@ export default function FileBrowser({ project, onClose, initialPath }: Props) {
         <div className="fb-columns" style={{ display: tab === "shell" ? "none" : "flex" }}>
         <div className="fb-side" style={sideCollapsed ? { display: "none" } : undefined}>
           {tab === "git" ? (
-            <GitPanel project={project.id} repo={repo} onRepo={setRepo} active={diffOf} onShow={setDiffOf} />
+            <GitPanel project={project.id} repo={repo} onRepo={setRepo} active={diffOf} onShow={setDiffOf} headExtra={<SideHideButton onHide={toggleSide} />} />
           ) : (
           <>
           <Flex align="center" gap={2} className="fb-toolbar">
@@ -427,6 +427,7 @@ export default function FileBrowser({ project, onClose, initialPath }: Props) {
             <Tooltip title="Refresh">
               <Button size="small" type="text" icon={<ReloadOutlined />} onClick={() => { setData([]); load(""); }} />
             </Tooltip>
+            <SideHideButton onHide={toggleSide} />
           </Flex>
           {selectedNode?.repository && (
             <Flex gap={4} className="fb-repo-actions">
@@ -483,7 +484,7 @@ export default function FileBrowser({ project, onClose, initialPath }: Props) {
           </>
           )}
         </div>
-        <SideHandle collapsed={sideCollapsed} onToggle={toggleSide} />
+        {sideCollapsed && <SideRail label={tab === "git" ? "Git" : "Files"} icon={tab === "git" ? <BranchesOutlined /> : <FolderOpenOutlined />} onShow={toggleSide} />}
         <div className="fb-main">
           {tab === "git" ? (
             diffOf ? (

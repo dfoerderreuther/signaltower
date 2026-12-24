@@ -24,7 +24,7 @@ interface PanelProps {
 }
 
 /** Left side of the Git tab: repository picker, HEAD, changed files, commit / revert / push. */
-export function GitPanel({ project, repo, onRepo, active, onShow }: PanelProps) {
+export function GitPanel({ project, repo, onRepo, active, onShow, headExtra }: PanelProps & { headExtra?: React.ReactNode }) {
   const { message, modal } = App.useApp();
   const [repos, setRepos] = useState<string[] | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -74,15 +74,18 @@ export function GitPanel({ project, repo, onRepo, active, onShow }: PanelProps) 
         <Button size="small" loading={initializing} onClick={initialize} style={{ margin: 8 }}>Initialize Signal Tower repository</Button>
       )}
       {truncated && <Alert type="warning" title="Repository scan limit reached. Select additional repository folders in Files." />}
-      {!!repos.length && (
-        <Select
-          className="git-repo"
-          size="small"
-          value={repo}
-          onChange={(v) => { onShow(null); onRepo(v); }}
-          options={repos.map((r) => ({ value: r, label: r ? `Software · ${r}` : "Agents · project folder" }))}
-        />
-      )}
+      <Flex align="center" gap={4} className="git-top">
+        {repos.length ? (
+          <Select
+            className="git-repo"
+            size="small"
+            value={repo}
+            onChange={(v) => { onShow(null); onRepo(v); }}
+            options={repos.map((r) => ({ value: r, label: r ? `Software · ${r}` : "Agents · project folder" }))}
+          />
+        ) : <div style={{ flex: 1 }} />}
+        {headExtra}
+      </Flex>
       {!repos.length ? <Empty style={{ marginTop: 40 }} description="No git repository in this project" /> :
         repos.includes(repo) && <RepoPanel key={repo} project={project} repo={repo} active={active} onShow={onShow} />}
     </div>

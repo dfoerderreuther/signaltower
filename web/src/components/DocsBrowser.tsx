@@ -18,7 +18,7 @@ import { api, type FileEntry } from "../lib/api";
 import { isDocEntry, mdName } from "../lib/docs";
 import FileViewer from "./FileViewer";
 import ErrorBoundary from "./ErrorBoundary";
-import SideHandle, { useSideCollapsed } from "./SideHandle";
+import { SideHideButton, SideRail, useSideCollapsed } from "./SideHandle";
 import { useMobile } from "../lib/useMobile";
 
 interface DNode {
@@ -200,6 +200,7 @@ export default function DocsBrowser({ projectId }: { projectId: string }) {
               <Tooltip title="Refresh">
                 <Button size="small" type="text" icon={<ReloadOutlined />} onClick={() => { setData([]); load(""); loadFavorites(); }} />
               </Tooltip>
+              <SideHideButton onHide={toggleSide} />
             </Flex>
             {favorites.length > 0 && (
               <div className="docs-favorites">
@@ -239,7 +240,7 @@ export default function DocsBrowser({ projectId }: { projectId: string }) {
               </Tree>
             </div>
           </div>
-          <SideHandle collapsed={sideCollapsed} onToggle={toggleSide} />
+          {sideCollapsed && <SideRail label="Docs" icon={<FileMarkdownOutlined />} onShow={toggleSide} />}
           <div className="fb-main">
             {open ? (
               <ErrorBoundary key={open}>
