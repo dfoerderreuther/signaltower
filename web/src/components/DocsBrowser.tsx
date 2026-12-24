@@ -19,6 +19,7 @@ import { isDocEntry, mdName } from "../lib/docs";
 import FileViewer from "./FileViewer";
 import ErrorBoundary from "./ErrorBoundary";
 import SideHandle, { useSideCollapsed } from "./SideHandle";
+import { useMobile } from "../lib/useMobile";
 
 interface DNode {
   id: string; // path relative to the project folder
@@ -58,7 +59,10 @@ function find(nodes: DNode[], id: string): DNode | undefined {
 /** Project Docs tab: folders and markdown files on the left, the open document on the right. */
 export default function DocsBrowser({ projectId }: { projectId: string }) {
   const { message, modal } = App.useApp();
-  const [sideCollapsed, toggleSide] = useSideCollapsed("docs");
+  const mobile = useMobile();
+  // phones: the list starts hidden (own setting, apart from the desktop one) and hides again when a document opens
+  const [sideCollapsed, toggleSide, setSideCollapsed] = useSideCollapsed(mobile ? "docs-mobile" : "docs", mobile);
+  const openDoc = (path: string) => guard(() => { setOpen(path); if (mobile) setSideCollapsed(true); });
   const [data, setData] = useState<DNode[]>([]);
   const [selected, setSelected] = useState<DNode | null>(null);
   const [open, setOpen] = useState<string | null>(README);
@@ -157,7 +161,7 @@ export default function DocsBrowser({ projectId }: { projectId: string }) {
       <div
         style={style}
         className={`fb-node ${node.isSelected ? "selected" : ""} ${open === d.id ? "open" : ""}`}
-        onClick={() => (d.dir ? node.toggle() : guard(() => setOpen(d.id)))}
+        onClick={() => (d.dir ? node.toggle() : openDoc(d.id))}
       >
         <span className="fb-caret">{d.dir ? (node.isOpen ? <CaretDownFilled /> : <CaretRightFilled />) : null}</span>
         <span className="fb-icon">{d.dir ? (node.isOpen ? <FolderOpenFilled /> : <FolderFilled />) : <FileMarkdownOutlined />}</span>
@@ -201,7 +205,7 @@ export default function DocsBrowser({ projectId }: { projectId: string }) {
               <div className="docs-favorites">
                 <div className="docs-section">Favorites</div>
                 {favorites.map((f) => (
-                  <div key={f} className={`fb-node docs-fav ${open === f ? "open" : ""}`} title={f} onClick={() => guard(() => setOpen(f))}>
+                  <div key={f} className={`fb-node docs-fav ${open === f ? "open" : ""}`} title={f} onClick={() => openDoc(f)}>
                     <span className="fb-icon"><FileMarkdownOutlined /></span>
                     <span className="fb-name">{f.split("/").pop()}</span>
                     {f.includes("/") && <span className="docs-fav-dir">{parentOf(f)}</span>}

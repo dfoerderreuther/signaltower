@@ -237,6 +237,10 @@ body {
   gap: 16px;
   margin-bottom: 22px;
 }
+@media (max-width: 768px) {
+  .page-head { flex-wrap: nowrap; gap: 10px; margin-bottom: 14px; }
+}
+.usage-icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 30px; padding: 0; border: 1px solid #1b2029; border-radius: 8px; background: transparent; font-size: 16px; cursor: pointer; }
 .stat-row {
   display: flex;
   flex-wrap: wrap;
@@ -546,6 +550,8 @@ body {
 .inbox-actions { padding: 8px 12px; border-bottom: 1px solid #1b2029; background: #0e1015; }
 .inbox-viewer { flex: 1; min-height: 0; }
 .project-tabs { margin-bottom: 14px; }
+.project-tab-menu { margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; height: 38px; }
+.project-tab-menu-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* connection points: faint until the node is hovered or a connection is being drawn */
 .react-flow__node .board-handle.react-flow__handle { opacity: 0.35; }
 .react-flow__node:hover .board-handle.react-flow__handle,

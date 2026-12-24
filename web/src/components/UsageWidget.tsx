@@ -3,6 +3,7 @@ import { DashboardOutlined } from "@ant-design/icons";
 import type { Usage, UsageWindow } from "../lib/api";
 import { clockTime, relTime } from "../lib/format";
 import { C } from "../theme";
+import { useMobile } from "../lib/useMobile";
 
 const LABELS: Record<string, string> = { five_hour: "5h", seven_day: "7d", spend_limit: "spend" };
 const TITLES: Record<string, string> = { five_hour: "5-hour session window", seven_day: "Weekly limit", spend_limit: "Spend limit" };
@@ -28,11 +29,12 @@ function Meter({ k, w, wide }: { k: string; w: UsageWindow; wide?: boolean }) {
 }
 
 export default function UsageWidget({ usage }: { usage: Usage | null }) {
+  const mobile = useMobile();
   if (!usage?.enabled) return null;
   const entries = Object.entries(usage.windows).filter(([k]) => k in LABELS);
 
   const details = (
-    <div style={{ width: 300 }}>
+    <div style={{ width: "min(300px, calc(100vw - 48px))" }}>
       <Typography.Text strong>Claude subscription usage</Typography.Text>
       <div style={{ marginTop: 12, display: "grid", gap: 14 }}>
         {entries.length === 0 && (
@@ -63,6 +65,18 @@ export default function UsageWidget({ usage }: { usage: Usage | null }) {
       </Typography.Paragraph>
     </div>
   );
+
+  if (mobile) {
+    // phones: just the icon, colored by the highest window; details on tap
+    const top = entries.reduce((m, [, w]) => Math.max(m, w.used_percentage), 0);
+    return (
+      <Popover content={details} placement="bottomRight" trigger="click">
+        <button type="button" className="usage-icon" aria-label={entries.length ? `Usage ${Math.round(top)}%` : "Usage"}>
+          <DashboardOutlined style={{ color: entries.length ? meterColor(top) : C.muted }} />
+        </button>
+      </Popover>
+    );
+  }
 
   return (
     <Popover content={details} placement="bottomRight" trigger="click">

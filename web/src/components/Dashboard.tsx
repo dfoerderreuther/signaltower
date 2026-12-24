@@ -3,6 +3,7 @@ import { App, Avatar, Badge, Button, Dropdown, Empty, Flex, Layout, Menu, Popcon
 import {
   BorderOutlined,
   CommentOutlined,
+  DownOutlined,
   AppstoreOutlined,
   ApartmentOutlined,
   CodeOutlined,
@@ -35,6 +36,7 @@ import ProjectOverview from "./ProjectOverview";
 import ToInboxDialog from "./ToInboxDialog";
 import { shortPath } from "../lib/format";
 import { updateBrowserTab } from "../lib/browserTab";
+import { useMobile } from "../lib/useMobile";
 import { C } from "../theme";
 import AgentCard from "./AgentCard";
 import AgentDetailModal from "./AgentDetailModal";
@@ -122,6 +124,7 @@ function SideLabel({ icon, name, busy, paused, inbox }: { icon: React.ReactNode;
 export default function Dashboard({ user, onUserChanged }: Props) {
   // Collaborators only work in project inboxes (the backend enforces it; this hides the rest).
   const collab = user.role === "collaborator";
+  const mobile = useMobile();
   const [settings, setSettings] = useState<SettingsSection | null>(readSettings);
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -489,7 +492,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                   {current && (
                     <span className="agent-bar" style={{ height: 44, width: 6, marginTop: 4, background: current.color, boxShadow: `0 0 18px ${current.color}55` }} />
                   )}
-                  <div style={{ flex: 1, minWidth: 260 }}>
+                  <div style={{ flex: 1, minWidth: mobile ? 0 : 260 }}>
                     <Flex align="center" gap={10}>
                       <Typography.Title level={3} style={{ margin: 0 }} ellipsis>
                         {current ? current.name : "All projects"}
@@ -506,10 +509,10 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                       </Typography.Paragraph>
                     )}
                   </div>
-                  {!collab && <Flex gap={8} wrap>
+                  {!collab && <Flex gap={8} wrap={!mobile} style={mobile ? { flex: "none" } : undefined}>
                     {current && (current.paused ? (
                       <Tooltip title="Restore schedules and triggers; start nodes with Start automatically enabled">
-                        <Button icon={<PlayCircleOutlined style={{ color: C.idle }} />} onClick={() => setPaused(current, false)}>Resume</Button>
+                        <Button icon={<PlayCircleOutlined style={{ color: C.idle }} />} aria-label="Resume" onClick={() => setPaused(current, false)}>{mobile ? null : "Resume"}</Button>
                       </Tooltip>
                     ) : (
                       <Popconfirm
@@ -518,11 +521,11 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                         okText="Pause"
                         onConfirm={() => setPaused(current, true)}
                       >
-                        <Button icon={<PauseCircleOutlined />}>Pause</Button>
+                        <Button icon={<PauseCircleOutlined />} aria-label="Pause">{mobile ? null : "Pause"}</Button>
                       </Popconfirm>
                     ))}
                     {!current && (
-                      <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditingProject("new")}>New project</Button>
+                      <Button type="primary" icon={<PlusOutlined />} aria-label="New project" onClick={() => setEditingProject("new")}>{mobile ? null : "New project"}</Button>
                     )}
                   </Flex>}
                 </div>
@@ -533,12 +536,8 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                   </Tag>
                 )}
 
-                {current && (
-                  <Tabs
-                    className="project-tabs"
-                    activeKey={shownTab}
-                    onChange={(k) => setView(current.id, k as Tab)}
-                    items={[
+                {current && (() => {
+                  const tabItems = [
                       ...(collab ? [] : [{ key: "docs", label: <span><ReadOutlined /> Docs</span> }]),
                       { key: "inbox", label: <span><InboxOutlined /> Inbox {current.inbox_count ? <Badge count={current.inbox_count} size="small" color="#c8f560" style={{ color: "#0b0d11", boxShadow: "none", marginLeft: 4 }} /> : null}</span> },
                       ...tabAgents.map((a) => ({
@@ -556,9 +555,22 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                         { key: "history", label: <span><HistoryOutlined /> History</span> },
                         { key: "settings", label: <span><SettingOutlined /> Settings</span> },
                       ]),
-                    ]}
-                  />
-                )}
+                  ];
+                  if (!mobile)
+                    return <Tabs className="project-tabs" activeKey={shownTab} onChange={(k) => setView(current.id, k as Tab)} items={tabItems} />;
+                  const active = tabItems.find((t) => t.key === shownTab) ?? tabItems[0];
+                  return (
+                    <Dropdown
+                      trigger={["click"]}
+                      menu={{ items: tabItems, selectable: true, selectedKeys: [shownTab], onClick: ({ key }) => setView(current.id, key as Tab) }}
+                    >
+                      <Button block className="project-tab-menu">
+                        <span className="project-tab-menu-label">{active?.label}</span>
+                        <DownOutlined />
+                      </Button>
+                    </Dropdown>
+                  );
+                })()}
 
                 <div className="tab-body">
                 {collab && !current ? (
