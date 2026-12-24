@@ -75,6 +75,7 @@ Configuration lives in `.env` (see `.env.example`). `BETTER_AUTH_SECRET` is gene
 | Variable | Default | Meaning |
 |---|---|---|
 | `PUBLIC_HOST` | `localhost` | Host name the browser uses; anything else makes Vite listen on all interfaces and allow that host |
+| `EXTRA_HOSTS` | unset | Further host names the app is reached under, comma separated; accepted like `PUBLIC_HOST` (notification links still use `PUBLIC_URL`) |
 | `HTTPS_CERT`, `HTTPS_KEY` | unset | Absolute paths to a certificate and key (e.g. mkcert) for `PUBLIC_HOST`; when both are set, the web server speaks https |
 | `WEB_PORT` | `8700` | Web (Vite) port, the one you open |
 | `AUTH_PORT` | `8711` | Auth service port |
@@ -596,7 +597,7 @@ Each agent card shows its model, context bar and session cost.
 - All services bind to `127.0.0.1`. Expose the console only through a TLS reverse proxy
   that routes the same three paths, and set `PUBLIC_URL` to that origin.
 - Every API call and websocket checks the better-auth session against the auth service.
-  Websockets also require the `Origin` to match `PUBLIC_URL`.
+  Websockets also require the `Origin` to match `PUBLIC_URL` or a name in `EXTRA_HOSTS`.
 - The folder browser and agent folders are confined to `AGENTS_FS_ROOT`.
 - Anyone who can sign in gets a shell as the user running the backend. Treat accounts like SSH keys.
 - Change the default **admin / admin** password at first sign-in (the app insists). Only admins

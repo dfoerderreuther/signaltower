@@ -26,7 +26,9 @@ PUBLIC_HOST = os.environ.get("PUBLIC_HOST") or "localhost"
 AUTH_URL = os.environ.get("AUTH_INTERNAL_URL", f"http://127.0.0.1:{AUTH_PORT}")
 HTTPS = bool(os.environ.get("HTTPS_CERT") and os.environ.get("HTTPS_KEY"))
 PUBLIC_URL = os.environ.get("PUBLIC_URL") or f"{'https' if HTTPS else 'http'}://{PUBLIC_HOST}:{WEB_PORT}"
-ALLOWED_ORIGINS = {PUBLIC_URL.rstrip("/")}
+# The same web server under further names (EXTRA_HOSTS, comma separated).
+EXTRA_HOSTS = [h.strip().lower() for h in os.environ.get("EXTRA_HOSTS", "").split(",") if h.strip()]
+ALLOWED_ORIGINS = {PUBLIC_URL.rstrip("/")} | {f"{'https' if HTTPS else 'http'}://{h}:{WEB_PORT}" for h in EXTRA_HOSTS}
 FS_ROOT = Path(os.environ.get("AGENTS_FS_ROOT") or Path.home()).expanduser().resolve()
 DB_PATH = ROOT / "backend" / "agents.db"
 SCROLLBACK_BYTES = int(os.environ.get("AGENTS_SCROLLBACK_BYTES", 512 * 1024))

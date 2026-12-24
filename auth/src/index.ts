@@ -34,6 +34,12 @@ const HTTPS = Boolean(process.env.HTTPS_CERT && process.env.HTTPS_KEY);
 const PUBLIC_URL =
   process.env.PUBLIC_URL ||
   `${HTTPS ? "https" : "http"}://${process.env.PUBLIC_HOST || "localhost"}:${process.env.WEB_PORT || 8700}`;
+// The same web server under further names (EXTRA_HOSTS, comma separated).
+const EXTRA_ORIGINS = (process.env.EXTRA_HOSTS || "")
+  .split(",")
+  .map((h) => h.trim().toLowerCase())
+  .filter(Boolean)
+  .map((h) => `${HTTPS ? "https" : "http"}://${h}:${process.env.WEB_PORT || 8700}`);
 const PORT = Number(process.env.AUTH_PORT || 8711);
 
 const db = new Database(resolve(root, "auth/auth.db"));
@@ -45,7 +51,7 @@ export const auth = betterAuth({
   database: db,
   baseURL: PUBLIC_URL,
   secret: process.env.BETTER_AUTH_SECRET,
-  trustedOrigins: [PUBLIC_URL],
+  trustedOrigins: [PUBLIC_URL, ...EXTRA_ORIGINS],
   // No public sign-up: accounts are created by an admin (admin plugin).
   emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 8 },
   user: {

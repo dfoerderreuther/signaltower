@@ -9,7 +9,9 @@ export default defineConfig(({ mode }) => {
   const apiPort = Number(env.AGENTS_API_PORT || 8710);
   const authPort = Number(env.AUTH_PORT || 8711);
   const publicHost = env.PUBLIC_HOST || "localhost";
-  const local = publicHost === "localhost";
+  // Further names the app is reached under (comma separated).
+  const extraHosts = (env.EXTRA_HOSTS || "").split(",").map((h) => h.trim()).filter(Boolean);
+  const local = publicHost === "localhost" && extraHosts.length === 0;
   // HTTPS when a certificate is configured (e.g. mkcert: ~/cert/<host>.pem + <host>-key.pem).
   const https =
     env.HTTPS_CERT && env.HTTPS_KEY
@@ -25,7 +27,7 @@ export default defineConfig(({ mode }) => {
       port: webPort,
       strictPort: true,
       https,
-      allowedHosts: local ? undefined : [publicHost],
+      allowedHosts: local ? undefined : [publicHost, ...extraHosts],
       proxy: {
         "/api/auth": { target: `http://127.0.0.1:${authPort}`, xfwd: true },
         "/api": { target: `http://127.0.0.1:${apiPort}` },
