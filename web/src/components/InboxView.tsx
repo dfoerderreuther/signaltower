@@ -4,8 +4,10 @@ import { CheckOutlined, CopyOutlined, FileMarkdownOutlined, FileOutlined, InboxO
 import { copyText } from "../lib/clipboard";
 import { api, type InboxItem, type InboxType, type Project } from "../lib/api";
 import { clockTime, relTime } from "../lib/format";
+import { useMobile } from "../lib/useMobile";
 import ErrorBoundary from "./ErrorBoundary";
 import FileViewer from "./FileViewer";
+import { SideHideButton, SideRail, useSideCollapsed } from "./SideHandle";
 
 interface Props {
   project: Project;
@@ -19,6 +21,9 @@ interface Props {
 /** Items waiting for review: list on the left, viewer/editor and inbox actions on the right. */
 export default function InboxView({ project, onChanged, onConfigure, onOpenNode }: Props) {
   const { message } = App.useApp();
+  const mobile = useMobile();
+  // phones: the list starts hidden (own setting, apart from the desktop one) and hides again when an item is picked
+  const [sideCollapsed, toggleSide, setSideCollapsed] = useSideCollapsed(mobile ? "inbox-mobile" : "inbox", mobile);
   const [items, setItems] = useState<InboxItem[] | null>(null);
   // item types: those of To inbox nodes, then older project-level ones
   const [types, setTypes] = useState<InboxType[]>(project.inbox.types ?? []);
@@ -105,11 +110,14 @@ export default function InboxView({ project, onChanged, onConfigure, onOpenNode 
 
   return (
     <div className="inbox">
-      <div className="inbox-list">
+      <div className="inbox-list" style={sideCollapsed ? { display: "none" } : undefined}>
         <div className="inbox-list-head">
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {items ? `${items.length} item${items.length === 1 ? "" : "s"}` : "…"} · <code>{project.inbox.folder}</code>
-          </Typography.Text>
+          <Flex align="center" justify="space-between" gap={8}>
+            <Typography.Text type="secondary" style={{ fontSize: 12, minWidth: 0 }}>
+              {items ? `${items.length} item${items.length === 1 ? "" : "s"}` : "…"} · <code>{project.inbox.folder}</code>
+            </Typography.Text>
+            <SideHideButton onHide={toggleSide} />
+          </Flex>
           {types.length > 0 && counts.size > 1 && (
             <Flex wrap gap={4} style={{ marginTop: 8 }}>
               {[
@@ -126,7 +134,7 @@ export default function InboxView({ project, onChanged, onConfigure, onOpenNode 
         </div>
         <div className="inbox-items">
           {shown?.map((i) => (
-            <button key={i.path} type="button" className={`inbox-item ${i.path === selected ? "selected" : ""}`} onClick={() => setSelected(i.path)}>
+            <button key={i.path} type="button" className={`inbox-item ${i.path === selected ? "selected" : ""}`} onClick={() => { setSelected(i.path); if (mobile) setSideCollapsed(true); }}>
               {/\.(md|markdown)$/i.test(i.name) ? <FileMarkdownOutlined /> : <FileOutlined />}
               <span className="inbox-item-text">
                 <span className="inbox-item-name">{i.name.replace(/\.(md|markdown)$/i, "")}</span>
@@ -139,6 +147,7 @@ export default function InboxView({ project, onChanged, onConfigure, onOpenNode 
           ))}
         </div>
       </div>
+      {sideCollapsed && <SideRail label="Inbox" icon={<InboxOutlined />} onShow={toggleSide} />}
       <div className="inbox-main">
         <Flex align="center" gap={8} wrap className="inbox-actions">
           <Typography.Text strong ellipsis style={{ minWidth: 0, maxWidth: "60%" }}>
