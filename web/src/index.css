@@ -480,6 +480,9 @@ body {
 .fb-repo-badge { margin-inline-end: 0; font-size: 10px; line-height: 18px; flex-shrink: 0; }
 .fb-repo-actions { padding: 4px 8px 8px; flex-wrap: wrap; }
 .fb-rename { flex: 1; min-width: 0; background: #0b0d11; color: #e7e9ee; border: 1px solid #c8f560; border-radius: 4px; padding: 1px 6px; font: inherit; outline: none; }
+.fb-side-handle { flex: none; width: 12px; padding: 0; border: 0; border-right: 1px solid #1b2029; background: #0e1015; color: #4a5263; font-size: 9px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.fb-side-handle:hover { background: #161a22; color: #c8f560; }
+.fb-side-handle.collapsed { width: 16px; }
 .fb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #0b0d11; }
 .fb-empty { flex: 1; display: grid; place-items: center; height: 100%; }
 .fb-viewer { display: flex; flex-direction: column; height: 100%; }

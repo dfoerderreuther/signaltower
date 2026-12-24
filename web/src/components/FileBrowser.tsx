@@ -22,6 +22,7 @@ import { api, type FileEntry, type Project, type RepositoryInfo } from "../lib/a
 import { needsRepositoryExclusion, repositoryBadge, shouldSuggestExclusion } from "../lib/repositories";
 import FileViewer from "./FileViewer";
 import ErrorBoundary from "./ErrorBoundary";
+import SideHandle, { useSideCollapsed } from "./SideHandle";
 import { GitDiff, GitPanel } from "./GitPanel";
 import Terminal from "./Terminal";
 
@@ -81,6 +82,7 @@ function nextRepository(nodes: FNode[], prompted: Set<string>): FNode | undefine
 /** Project file browser: tree on the left, viewer/editor on the right. */
 export default function FileBrowser({ project, onClose, initialPath }: Props) {
   const { message, modal } = App.useApp();
+  const [sideCollapsed, toggleSide] = useSideCollapsed("files");
   const [data, setData] = useState<FNode[]>([]);
   const [selected, setSelected] = useState<FNode | null>(null);
   const [open, setOpen] = useState<string | null>(initialPath ?? null); // file shown in the viewer
@@ -390,7 +392,7 @@ export default function FileBrowser({ project, onClose, initialPath }: Props) {
           ]}
         />
         <div className="fb-columns" style={{ display: tab === "shell" ? "none" : "flex" }}>
-        <div className="fb-side">
+        <div className="fb-side" style={sideCollapsed ? { display: "none" } : undefined}>
           {tab === "git" ? (
             <GitPanel project={project.id} repo={repo} onRepo={setRepo} active={diffOf} onShow={setDiffOf} />
           ) : (
@@ -481,6 +483,7 @@ export default function FileBrowser({ project, onClose, initialPath }: Props) {
           </>
           )}
         </div>
+        <SideHandle collapsed={sideCollapsed} onToggle={toggleSide} />
         <div className="fb-main">
           {tab === "git" ? (
             diffOf ? (

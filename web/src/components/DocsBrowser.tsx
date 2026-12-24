@@ -18,6 +18,7 @@ import { api, type FileEntry } from "../lib/api";
 import { isDocEntry, mdName } from "../lib/docs";
 import FileViewer from "./FileViewer";
 import ErrorBoundary from "./ErrorBoundary";
+import SideHandle, { useSideCollapsed } from "./SideHandle";
 
 interface DNode {
   id: string; // path relative to the project folder
@@ -57,6 +58,7 @@ function find(nodes: DNode[], id: string): DNode | undefined {
 /** Project Docs tab: folders and markdown files on the left, the open document on the right. */
 export default function DocsBrowser({ projectId }: { projectId: string }) {
   const { message, modal } = App.useApp();
+  const [sideCollapsed, toggleSide] = useSideCollapsed("docs");
   const [data, setData] = useState<DNode[]>([]);
   const [selected, setSelected] = useState<DNode | null>(null);
   const [open, setOpen] = useState<string | null>(README);
@@ -169,7 +171,7 @@ export default function DocsBrowser({ projectId }: { projectId: string }) {
     <>
       <div className="fb fb-inline">
         <div className="fb-columns" style={{ display: "flex" }}>
-          <div className="fb-side">
+          <div className="fb-side" style={sideCollapsed ? { display: "none" } : undefined}>
             <Flex align="center" gap={2} className="fb-toolbar">
               <Tooltip title={`New markdown file in ${targetDir || "project folder"}`}>
                 <Button size="small" type="text" icon={<FileAddOutlined />} onClick={() => { setNewName(""); setCreating({ dir: false, parent: targetDir }); }} />
@@ -233,6 +235,7 @@ export default function DocsBrowser({ projectId }: { projectId: string }) {
               </Tree>
             </div>
           </div>
+          <SideHandle collapsed={sideCollapsed} onToggle={toggleSide} />
           <div className="fb-main">
             {open ? (
               <ErrorBoundary key={open}>
