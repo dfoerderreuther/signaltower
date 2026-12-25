@@ -173,31 +173,52 @@ def arrange(ids: list[str], edges: list[tuple[str, str]], size: dict[str, tuple[
     return pos
 
 
-def _place_clear(pos: dict[str, tuple[float, float]], size: dict[str, tuple[float, float]],
-                 fixed: list[tuple[float, float, float, float]]) -> dict[str, tuple[float, float]]:
-    """Move nodes down until none overlaps a fixed rectangle (x, y, w, h) or another node.
-    Nodes keep their column (x); order is left to right, top to bottom."""
-    placed = list(fixed)
-    out: dict[str, tuple[float, float]] = {}
-    for i in sorted(pos, key=lambda i: (pos[i][0], pos[i][1])):
-        x, y = pos[i]
-        w, h = size[i]
-        moved = True
-        while moved:
-            moved = False
-            for ox, oy, ow, oh in placed:
-                if x < ox + ow + CLEAR and ox < x + w + CLEAR and y < oy + oh + CLEAR and oy < y + h + CLEAR:
-                    y = oy + oh + ROW_GAP
-                    moved = True
-        out[i] = (round(x), round(y))
-        placed.append((x, y, w, h))
-    return out
+def nearest_free(w: float, h: float, rects: list[tuple[float, float, float, float]],
+                 anchor: tuple[float, float] | None = None, gap: float = COL_GAP / 2) -> tuple[float, float]:
+    """A free place for a w x h box right next to what is on the board (rects: x, y, w, h). With an
+    anchor, the place closest to it; else the one that makes the board grow the least."""
+    if not rects:
+        return anchor or ORIGIN
+    left, top = min(r[0] for r in rects), min(r[1] for r in rects)
+    right, bottom = max(r[0] + r[2] for r in rects), max(r[1] + r[3] for r in rects)
+    spots = [anchor] if anchor else []
+    for x, y, rw, rh in rects:
+        for sx in (x, x + rw - w):
+            spots += [(sx, y + rh + gap), (sx, y - gap - h)]
+        for sy in (y, y + rh - h):
+            spots += [(x + rw + gap, sy), (x - gap - w, sy)]
+    free = [(x, y) for x, y in spots
+            if not any(x < ox + ow + CLEAR and ox < x + w + CLEAR and y < oy + oh + CLEAR and oy < y + h + CLEAR
+                       for ox, oy, ow, oh in rects)]
+
+    def cost(p: tuple[float, float]) -> tuple[float, float]:
+        x, y = p
+        if anchor:
+            return (abs(x - anchor[0]) + abs(y - anchor[1]), 0)
+        # the longer side decides, so the board stays roughly landscape and "Fit All" stays readable
+        width = max(right, x + w) - min(left, x)
+        height = max(bottom, y + h) - min(top, y)
+        cx, cy = (left + right) / 2, (top + bottom) / 2
+        return (max(width, height * 1.6), abs(x + w / 2 - cx) + abs(y + h / 2 - cy))
+
+    x, y = min(free, key=cost)  # beside the outermost box is always free
+    return round(x), round(y)
+
+
+def group_rect(g: dict) -> tuple[float, float, float, float]:
+    """The space a group takes on the board."""
+    if g.get("collapsed"):
+        w, h = COLLAPSED_DESC if g.get("description") else COLLAPSED
+    else:
+        w, h = g.get("width") or 0, g.get("height") or 0
+    return g.get("x") or 0, g.get("y") or 0, w, h
 
 
 def layout(nodes: list[dict], groups: list[dict], sizes: dict[str, tuple[float, float]] | None = None) -> dict:
     """nodes: {id, kind, group_id, source_id, target_ids}; groups: {id, x, y, width, height, collapsed}.
     Groups are left as they are (position, size and their members): only nodes outside groups are
-    arranged, along the triggers, and kept clear of every group. Returns {node id: (x, y)}."""
+    arranged, along the triggers, and placed close to the groups they connect to.
+    Returns {node id: (x, y)}."""
     sizes = sizes or {}
     gids = {g["id"] for g in groups}
     size = {n["id"]: tuple(sizes.get(n["id"]) or (TRIGGER if n["kind"] == "trigger" else AGENT)) for n in nodes}
@@ -208,33 +229,40 @@ def layout(nodes: list[dict], groups: list[dict], sizes: dict[str, tuple[float, 
                 edges.append((n["source_id"], n["id"]))
             edges += [(n["id"], t) for t in n.get("target_ids") or [] if t in size]
     member = {n["id"]: n["group_id"] for n in nodes if n.get("group_id") in gids}
-
-    # groups take part in the ordering as blocks of their real size (so flows into and out of a group
-    # keep their direction), but only the loose nodes' positions are used
-    block_size = dict(size)
-    rects = []
-    for g in groups:
-        if g.get("collapsed"):  # left collapsed and where it is, like every group
-            w, h = COLLAPSED_DESC if g.get("description") else COLLAPSED
-        else:
-            w, h = g.get("width") or 0, g.get("height") or 0
-        block_size[g["id"]] = (w, h)
-        rects.append((g.get("x") or 0, g.get("y") or 0, w, h))
-
-    def block(i: str) -> str:
-        return member.get(i, i)
-
     loose = [n["id"] for n in nodes if n["id"] not in member]
-    top_ids = loose + [g["id"] for g in groups]
-    top_edges = list(dict.fromkeys((block(a), block(b)) for a, b in edges if block(a) != block(b)))
-    top = arrange(top_ids, top_edges, block_size)
-    # line the layout up with the group most connected to the rest, so the flow leads into and out of
-    # it where it really is; without groups, start top left
-    dx, dy = ORIGIN
-    linked = [g for g in groups if any(g["id"] in e for e in top_edges)]
-    if linked:
-        anchor = max(linked, key=lambda g: sum(g["id"] in e for e in top_edges))
-        dx = (anchor.get("x") or 0) - top[anchor["id"]][0]
-        dy = (anchor.get("y") or 0) - top[anchor["id"]][1]
-    want = {i: (top[i][0] + dx, top[i][1] + dy) for i in loose}
-    return _place_clear(want, size, rects)
+    loose_edges = [(a, b) for a, b in edges if a not in member and b not in member]
+
+    def shifted(pos: dict, x: float, y: float) -> dict:
+        return {i: (round(px + x), round(py + y)) for i, (px, py) in pos.items()}
+
+    if not groups:
+        return shifted(arrange(loose, loose_edges, size), *ORIGIN)
+
+    rect = {g["id"]: group_rect(g) for g in groups}
+    taken = list(rect.values())
+    out: dict[str, tuple[float, float]] = {}
+    unlinked: list[str] = []
+
+    def place(ids: list[str], anchor: tuple[float, float] | None, local: dict) -> None:
+        w, h = _bbox(local, size)
+        x, y = nearest_free(w, h, taken, anchor(w) if anchor else None)
+        out.update(shifted(local, x, y))
+        taken.append((x, y, w, h))
+
+    for comp in _components(loose, loose_edges):
+        cset = set(comp)
+        sources = [rect[member[a]] for a, b in edges if b in cset and a in member]
+        targets = [rect[member[b]] for a, b in edges if a in cset and b in member]
+        if not sources and not targets:
+            unlinked += comp
+            continue
+        # right of the groups that lead here, else left of the groups it leads to
+        if sources:
+            anchor = lambda w: (max(r[0] + r[2] for r in sources) + COL_GAP, min(r[1] for r in sources))
+        else:
+            anchor = lambda w: (min(r[0] for r in targets) - COL_GAP - w, min(r[1] for r in targets))
+        place(comp, anchor, arrange(comp, [(a, b) for a, b in loose_edges if a in cset], size))
+    if unlinked:
+        uset = set(unlinked)
+        place(unlinked, None, arrange(unlinked, [(a, b) for a, b in loose_edges if a in uset], size))
+    return out

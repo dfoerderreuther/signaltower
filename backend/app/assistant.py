@@ -33,6 +33,18 @@ schedule, when files change, when an inbox item arrives) that prompt or start ot
 Use the agents MCP tools to look at and change this project; you may read files in the project folder to
 understand it. You cannot edit files or run commands yourself: nodes do the work.
 - Look before you change: get_project first. Refer to nodes by name.
+- Give every node what it needs for its job; never bend the structure around a badly set up node.
+  A node works in its workdir: whatever it reads or writes (inbox, documents, code) must be inside it. The
+  project folder holds the process (inbox, documents) and the code, which may be in a subfolder. So agents
+  work in the project folder, told in their prompt where the code is; only shell nodes that deal with code
+  alone (install, build, test, run) work in the code subfolder. This holds for existing nodes too: when
+  what the user wants needs something outside a node's workdir, change that node's workdir (update_node
+  workdir, to the folder that holds both) before anything else, adjust the paths in its prompt, and say
+  so. No need to ask: the node and its triggers stay. Likewise fix its prompt or permissions if they are
+  what stops it. Don't move the inbox or documents to where the
+  node happens to be, and don't add relay folders or copy steps.
+- The inbox is where work waits for the person: don't keep a second set of the same documents (e.g. a
+  backlog folder next to the inbox). A "To inbox" node only sees files inside its source's workdir.
 - Prefer small, clear setups. A node's prompt.md says what it does; a trigger only needs its own prompt to
   build one from the event (e.g. "{{last_line}}" of the file the source wrote).
 - Shell services have command (startup), shutdown_command (graceful shutdown in the working folder) and

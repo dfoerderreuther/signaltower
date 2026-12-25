@@ -201,12 +201,14 @@ function RepoPanel({ project, repo, active, onShow }: Omit<PanelProps, "onRepo">
         )}
         <Flex align="center" gap={8} style={{ marginTop: 8 }}>
           <span className="git-dim mono" style={{ fontSize: 11.5, flex: 1 }}>
-            {st.upstream ? `${st.upstream} · ↑${st.ahead ?? 0} ↓${st.behind ?? 0}` : "no upstream"}
+            {st.upstream ? `${st.upstream} · ↑${st.ahead ?? 0} ↓${st.behind ?? 0}` : st.remote ? "no upstream" : "no remote"}
           </span>
-          <Button size="small" icon={<CloudUploadOutlined />} loading={busy === "push"} disabled={!!busy || (!!st.upstream && !st.ahead)} onClick={push}>
-            Push
-          </Button>
-          <Tooltip title="Commit the selected files, pull and push">
+          {st.remote && (
+            <Button size="small" icon={<CloudUploadOutlined />} loading={busy === "push"} disabled={!!busy || (!!st.upstream && !st.ahead)} onClick={push}>
+              Push
+            </Button>
+          )}
+          <Tooltip title={st.remote ? "Commit the selected files, pull and push" : "Commit the selected files (no remote to pull from or push to)"}>
             <Button size="small" type="primary" icon={<SyncOutlined />} loading={busy === "sync"} disabled={!!busy} onClick={sync}>
               Sync
             </Button>

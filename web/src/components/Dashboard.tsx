@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { App, Avatar, Badge, Button, Dropdown, Empty, Flex, Layout, Menu, Popconfirm, Tabs, Tag, Tooltip, Typography, type MenuProps } from "antd";
-import {
+import { DashboardOutlined,
   BorderOutlined,
   CommentOutlined,
   DownOutlined,
@@ -25,7 +25,7 @@ import {
   RobotOutlined,
   GithubOutlined,
   ApiOutlined,
-  WarningOutlined,
+  WarningOutlined, FullscreenExitOutlined, FullscreenOutlined,
 } from "@ant-design/icons";
 import { api, type Agent, type AssistantProvider, type BoardGroup, type Project, type Trigger, type Usage } from "../lib/api";
 import { signOut, type SessionUser } from "../lib/auth";
@@ -33,6 +33,7 @@ import SettingsPage, { type SettingsSection } from "./SettingsPage";
 import FileBrowser from "./FileBrowser";
 import DocsBrowser from "./DocsBrowser";
 import ProjectOverview from "./ProjectOverview";
+import ProjectStatus from "./ProjectStatus";
 import ToInboxDialog from "./ToInboxDialog";
 import { shortPath } from "../lib/format";
 import { updateBrowserTab } from "../lib/browserTab";
@@ -60,7 +61,7 @@ interface Props {
 /** "all" | project id. Mirrored in the URL hash: #p/<id>[/inbox|/files]. */
 type View = string;
 /** agent-<id>: a Claude agent shown as its own tab (show_tab). */
-type Tab = "docs" | "inbox" | "config" | "files" | "history" | "settings" | `agent-${string}`;
+type Tab = "docs" | "inbox" | "status" | "config" | "files" | "history" | "settings" | `agent-${string}`;
 
 /** #settings/<section>: the settings page (null when not shown). */
 function readSettings(): SettingsSection | null {
@@ -73,7 +74,7 @@ function readHash(): { view: View; tab: Tab } {
   if (!h.startsWith("p/")) return { view: "all", tab: "config" };
   const [id, tab] = h.slice(2).split("/");
   if (tab === "readme") return { view: id, tab: "docs" }; // old links
-  const known = tab === "docs" || tab === "inbox" || tab === "files" || tab === "history" || tab === "settings" || /^agent-[A-Za-z0-9_-]+$/.test(tab ?? "");
+  const known = tab === "docs" || tab === "inbox" || tab === "status" || tab === "files" || tab === "history" || tab === "settings" || /^agent-[A-Za-z0-9_-]+$/.test(tab ?? "");
   return { view: id, tab: known ? (tab as Tab) : "config" };
 }
 
@@ -89,19 +90,30 @@ function stats(list: Agent[]) {
 }
 
 /** Nodes at work: three bouncing bars; with a label ("2 working") where there is room. */
-function Working({ count, label }: { count: number; label?: boolean }) {
+function Working({ names, label }: { names: string[]; label?: boolean }) {
+  const count = names.length;
   return (
-    <span className="side-working" aria-label={`${count} working`}>
-      <i /><i /><i />
-      {label ? <b>{count} working</b> : count > 1 && <b>{count}</b>}
-    </span>
+    <Tooltip title={<>{names.map((n, i) => <div key={i}>{n}</div>)}</>}>
+      <span className="side-working" aria-label={`${count} working: ${names.join(", ")}`}>
+        <i /><i /><i />
+        {label ? <b>{count} working</b> : count > 1 && <b>{count}</b>}
+      </span>
+    </Tooltip>
   );
 }
 
+/** Names of the nodes at work; with their project where they can come from several. */
+function atWork(list: Agent[], projects?: Project[]): string[] {
+  return list.filter((a) => a.runtime.status === "busy").map((a) => {
+    const project = projects?.find((p) => p.id === a.project_id);
+    return project ? `${project.name}: ${a.name}` : a.name;
+  });
+}
+
 /** Sidebar entry: name, then what needs attention: nodes at work (animated) and inbox items. */
-function SideLabel({ icon, name, busy, paused, inbox }: { icon: React.ReactNode; name: string; busy: number; paused?: boolean; inbox?: number }) {
+function SideLabel({ icon, name, busy, paused, inbox }: { icon: React.ReactNode; name: string; busy: string[]; paused?: boolean; inbox?: number }) {
   return (
-    <span className="side-label" style={paused && !busy ? { opacity: 0.6 } : undefined}>
+    <span className="side-label" style={paused && !busy.length ? { opacity: 0.6 } : undefined}>
       {icon}
       <span className="name">{name}</span>
       {paused && (
@@ -109,11 +121,7 @@ function SideLabel({ icon, name, busy, paused, inbox }: { icon: React.ReactNode;
           <PauseCircleOutlined style={{ color: C.muted, fontSize: 12 }} />
         </Tooltip>
       )}
-      {busy > 0 && (
-        <Tooltip title={`${busy} node${busy === 1 ? "" : "s"} working`}>
-          <span><Working count={busy} /></span>
-        </Tooltip>
-      )}
+      {busy.length > 0 && <Working names={busy} />}
       {inbox ? (
         <Tooltip title={`${inbox} item${inbox === 1 ? "" : "s"} in the inbox`}>
           <Badge count={inbox} size="small" color="#c8f560" style={{ color: "#0b0d11", boxShadow: "none" }} />
@@ -133,6 +141,10 @@ export default function Dashboard({ user, onUserChanged }: Props) {
   const [triggers, setTriggers] = useState<Trigger[]>([]);
   const [groups, setGroups] = useState<BoardGroup[]>([]);
   const [groupRequest, setGroupRequest] = useState(0); // Add → Group: the board adds one at a free spot
+  // Board and assistant over the whole window. A class, not the browser's full screen: dialogs and
+  // tooltips stay visible, it works on iOS, and the assistant keeps its chat.
+  const [fullScreen, setFullScreen] = useState(false);
+  const [assistantBusy, setAssistantBusy] = useState(false);
   // ?agent=<id> (links in notifications) opens that agent's detail view.
   const [detailId, setDetailId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("agent"));
 
@@ -278,6 +290,18 @@ export default function Dashboard({ user, onUserChanged }: Props) {
   const detail = detailId ? agentById.get(detailId) : undefined;
 
   const hasNodes = (visible ?? []).length > 0 || visibleTriggers.length > 0;
+
+  useEffect(() => setFullScreen(false), [effectiveView, shownTab]);
+  useEffect(() => {
+    if (!fullScreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      // Escape belongs to an open dialog or a text field first
+      const busy = (e.target as Element).closest("input, textarea, [contenteditable], .ant-modal-wrap, .ant-dropdown");
+      if (e.key === "Escape" && !busy && !e.defaultPrevented) setFullScreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fullScreen]);
   const addGroup = () => setGroupRequest((n) => n + 1);
   const addMenu = (size?: "small") =>
     targetProject && (
@@ -341,6 +365,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
       scope={effectiveView === "all" ? { kind: "all" } : { kind: "project", id: effectiveView }}
       onChanged={refresh}
       groupRequest={groupRequest}
+      assistantBusy={assistantBusy}
       onGroupRequestDone={() => setGroupRequest(0)}
       projectById={projectById}
       fsRoot={fsRoot}
@@ -356,7 +381,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
   );
 
   const menuItems: MenuProps["items"] = [
-    ...(collab ? [] : [{ key: "all", label: <SideLabel icon={<AppstoreOutlined />} name="All projects" busy={global.busy} inbox={projects.reduce((n, p) => n + (p.inbox_count || 0), 0)} /> }]),
+    ...(collab ? [] : [{ key: "all", label: <SideLabel icon={<AppstoreOutlined />} name="All projects" busy={atWork(agents ?? [], projects)} inbox={projects.reduce((n, p) => n + (p.inbox_count || 0), 0)} /> }]),
     {
       type: "group",
       key: "projects",
@@ -379,7 +404,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
               <SideLabel
                 icon={p.error ? <WarningOutlined style={{ color: C.busy }} /> : <span className="swatch" style={{ background: p.color }} />}
                 name={p.name}
-                busy={s.busy}
+                busy={atWork(agents?.filter((a) => a.project_id === p.id) ?? [])}
                 paused={p.paused}
                 inbox={p.inbox_count}
               />
@@ -411,7 +436,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
         </Flex>
         {global.busy > 0 && !collab && (
           <div className="stat-row" style={{ borderLeft: "1px solid #1b2029", paddingLeft: 18 }}>
-            <Working count={global.busy} label />
+            <Working names={atWork(agents ?? [], projects)} label />
           </div>
         )}
         {offline && <Tag color="error" variant="filled">backend unreachable</Tag>}
@@ -510,7 +535,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                     </Flex>
                     {!collab && <div className="stat-row" style={{ marginTop: 6 }}>
                       {current && <span title={current.folder}>{shortPath(current.folder, fsRoot)}</span>}
-                      {local.busy > 0 && <Working count={local.busy} label />}
+                      {local.busy > 0 && <Working names={atWork(visible ?? [], current ? undefined : projects)} label />}
                     </div>}
                     {current?.description && (
                       <Typography.Paragraph type="secondary" style={{ marginTop: 10, marginBottom: 0, maxWidth: 820, whiteSpace: "pre-line" }}>
@@ -563,6 +588,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                         { key: "config", label: <span><ApartmentOutlined /> Configuration</span> },
                         { key: "files", label: <span><FolderOpenOutlined /> Files</span> },
                         { key: "history", label: <span><HistoryOutlined /> History</span> },
+                        { key: "status", label: <span><DashboardOutlined /> Status</span> },
                         { key: "settings", label: <span><SettingOutlined /> Settings</span> },
                       ]),
                   ];
@@ -613,6 +639,15 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                       refresh();
                     }}
                   />
+                ) : current && shownTab === "status" ? (
+                  <ProjectStatus
+                    project={current}
+                    nodes={visible ?? []}
+                    triggers={visibleTriggers}
+                    groups={groups.filter((g) => g.project_id === current.id).length}
+                    onOpenNode={setDetailId}
+                    onOpenTrigger={openTrigger}
+                  />
                 ) : current && shownTab === "docs" ? (
                   <DocsBrowser key={current.id} projectId={current.id} chat={fileChat(current)} />
                 ) : current && tab === "files" ? (
@@ -620,17 +655,22 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                 ) : current && tab === "history" ? (
                   <ProjectHistory projectId={current.id} agents={visible} triggers={visibleTriggers} />
                 ) : current ? (
-                  <div className="config-split">
+                  <div className={fullScreen ? "config-split full" : "config-split"}>
                     <div className="config-main">
                       {hasNodes && (
                         <Flex gap={8} className="config-toolbar">
                           {addMenu("small")}
+                          <Tooltip title={fullScreen ? "Leave full screen (Esc)" : "Full screen"}>
+                            <Button size="small" aria-label="Full screen" aria-pressed={fullScreen}
+                              icon={fullScreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+                              onClick={() => setFullScreen((f) => !f)} />
+                          </Tooltip>
                         </Flex>
                       )}
                       {configView}
                     </div>
                     <AssistantPanel key={`${current.id}-${assistantProvider}`} project={current} provider={assistantProvider}
-                      available={providers[assistantProvider]} onChanged={refresh} />
+                      available={providers[assistantProvider]} onChanged={refresh} onBusy={setAssistantBusy} />
                   </div>
                 ) : (
                   <ProjectOverview projects={projects} agents={agents ?? []} triggers={triggers} fsRoot={fsRoot} onOpen={(id, t) => setView(id, t)} />

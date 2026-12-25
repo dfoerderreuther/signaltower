@@ -34,14 +34,14 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
   const [kickstarts, setKickstarts] = useState<Kickstart[]>([]);
   const [start, setStart] = useState("empty");
   const [params, setParams] = useState<Record<string, string>>({});
-  const [sub, setSub] = useState(""); // kick start: new subfolder of the picked folder
+  const [sub, setSub] = useState(""); // kick start: subfolder of the project folder to check out into
   const kick = kickstarts.find((k) => k.id === start) ?? null;
   const lastRepo = useRef("");
   useEffect(() => {
     if (!project) api.kickstarts().then((r) => setKickstarts(r.kickstarts)).catch(() => {});
   }, [project]);
   useEffect(() => {
-    // GitHub: name the project and its folder after the repository
+    // GitHub: name the project and the checkout subfolder after the repository
     const m = (params.url ?? "").trim().match(/github\.com[/:][^/]+\/([^/?#]+?)(?:\.git)?(?:[/?#].*)?$/);
     if (start === "github" && m) {
       setSub((cur) => (cur && cur !== lastRepo.current ? cur : m[1]));
@@ -52,10 +52,10 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
 
   async function submit() {
     if (!form.name.trim()) return setError("Give the project a name");
-    if (!form.folder) return setError(kick ? "Pick where the project folder goes" : "Pick a project folder");
+    if (!form.folder) return setError("Pick a project folder");
     if (kick) {
       for (const f of kick.fields) if (!params[f.name]?.trim()) return setError(`Enter the ${f.label.toLowerCase()}`);
-      if (!/^[^/\\]+$/.test(sub.trim()) || sub.trim() === "." || sub.trim() === "..") return setError("Enter a name for the new project folder");
+      if (!/^[^/\\]+$/.test(sub.trim()) || sub.trim() === "." || sub.trim() === "..") return setError("Enter a folder name to check out into");
     }
     setSaving(true);
     setError(null);
@@ -74,8 +74,7 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
       } else {
         if (kick) {
           localStorage.setItem("agents.assistant", "open"); // the assistant takes over in the new project
-          const folder = `${form.folder.replace(/\/+$/, "")}/${sub.trim()}`;
-          onSaved(await api.createProject({ ...form, folder, description, kickstart: { type: kick.id, params } }));
+          onSaved(await api.createProject({ ...form, description, kickstart: { type: kick.id, params: { ...params, dir: sub.trim() } } }));
         } else {
           onSaved(await api.createProject({ ...form, description }));
         }
@@ -112,7 +111,7 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
           )}
           <div style={{ flex: 1 }} />
           {!inline && <Button onClick={onClose}>Cancel</Button>}
-          <Button type="primary" loading={saving} onClick={submit}>{project ? "Save" : saving && kick ? "Cloning…" : kick ? "Clone and kick start" : "Create project"}</Button>
+          <Button type="primary" loading={saving} onClick={submit}>{project ? "Save" : saving && kick ? "Checking out…" : kick ? "Check out and kick start" : "Create project"}</Button>
         </Flex>
   );
   const body = (
@@ -147,9 +146,9 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
         ))}
 
         <Form.Item
-          label={kick ? "Clone into" : "Project folder"}
+          label="Project folder"
           extra={kick
-            ? <>A new folder inside the picked one. Private repositories need git access on the server.</>
+            ? <>The project itself: <code>.agentsproject</code> and everything around the code. It may already contain files.</>
             : folderLocked
             ? <>The configuration lives in <code>.agentsproject</code> inside this folder.</>
             : <>Configuration goes to <code>.agentsproject</code> in this folder. A folder that already has one (e.g. a cloned repository) is opened with its nodes.</>}
@@ -159,16 +158,25 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
           ) : (
             <Button block disabled={folderLocked} icon={folderLocked ? <LockOutlined /> : <FolderOpenOutlined />} onClick={() => setPicking(true)}
               style={{ justifyContent: "flex-start", fontFamily: MONO, fontSize: 13 }}>
-              {form.folder ? shortPath(form.folder, fsRoot) : kick ? "Select where the project folder goes…" : "Select or create a folder…"}
+              {form.folder ? shortPath(form.folder, fsRoot) : "Select or create a folder…"}
             </Button>
           )}
-          {kick && !picking && (
-            <Space.Compact block style={{ marginTop: 8 }}>
-              <Space.Addon><span className="mono" style={{ fontSize: 12 }}>{form.folder ? `${shortPath(form.folder, fsRoot)}/` : "…/"}</span></Space.Addon>
+        </Form.Item>
+
+        {kick && (
+          <Form.Item label="Check out to subfolder"
+            extra={<>The repository is checked out into this folder <b>inside</b> the project folder. It must be new or empty. Private repositories need git access on the server.</>}>
+            <Space.Compact block>
+              <Space.Addon><span className="mono" style={{ fontSize: 12 }}>{form.folder ? `${shortPath(form.folder, fsRoot)}/` : "project folder/"}</span></Space.Addon>
               <Input style={{ fontFamily: MONO, fontSize: 13 }} placeholder="folder name" value={sub} onChange={(e) => setSub(e.target.value)} />
             </Space.Compact>
-          )}
-        </Form.Item>
+            <pre className="checkout-preview">
+              {`${form.folder ? shortPath(form.folder, fsRoot) : "<project folder>"}/    ← project folder
+├── .agentsproject/
+└── ${sub.trim() || "<subfolder>"}/    ← GitHub checkout`}
+            </pre>
+          </Form.Item>
+        )}
 
         <Form.Item label="Description" style={{ marginBottom: 0 }}>
           <Input.TextArea autoSize={{ minRows: 3, maxRows: 8 }} placeholder="What is this project about?" value={form.description ?? ""}

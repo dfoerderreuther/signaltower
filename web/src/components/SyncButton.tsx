@@ -34,7 +34,7 @@ function pending(st: Extract<GitStatus, { repo: true }>): string[] {
     changed ? `${changed} changed` : "",
     st.ahead ? `${st.ahead} to push` : "",
     st.behind ? `${st.behind} to pull` : "",
-    st.upstream ? "" : "no upstream",
+    st.remote && !st.upstream ? "no upstream" : "",
   ].filter(Boolean);
 }
 
@@ -85,7 +85,8 @@ export default function SyncButton({ projectId, tab, compact }: { projectId: str
   const synced = !open.length;
   const label = synced ? "Synced" : "Sync";
   return (
-    <Tooltip title={synced ? "In sync with the remote" : `Not in sync: ${open.join(", ")}. Click to commit all, pull and push.`}>
+    <Tooltip title={synced ? (st.remote ? "In sync with the remote" : "Everything is committed (no remote)")
+      : `Not in sync: ${open.join(", ")}. Click to commit all${st.remote ? ", pull and push" : " (no remote)"}.`}>
       <Button
         icon={synced ? <CheckCircleOutlined style={{ color: C.idle }} /> : <SyncOutlined style={{ color: C.busy }} />}
         aria-label={synced ? "In sync" : "Not in sync, sync now"}

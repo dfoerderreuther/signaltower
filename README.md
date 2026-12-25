@@ -168,7 +168,8 @@ dependency/build folders and symlinks; Files can open a validated repository bey
 merge and pushes. The **Sync** button in the project header, next to Pause, does the same for all
 changes in the project folder's repository (not nested repositories). On a conflict it lists the files and leaves the merge open: resolve the
 markers in the files and press **Sync** again. Binary and modify/delete conflicts have no
-markers, so the next Sync takes the file as it is in the folder.
+markers, so the next Sync takes the file as it is in the folder. A repository without a remote is only committed:
+nothing is pulled or pushed, and **Push** is hidden.
 
 ## How it works
 
@@ -269,8 +270,9 @@ began (from a node through a prefilled *after* trigger, from a trigger as one mo
 
 - **When**
   - **after a node**: the source finishes a Claude turn, a headless run or a shell job.
-    Optionally only when files matching a glob changed (relative to the source's folder, `*` also
-    matches subfolders): then targets get one prompt per file.
+    Optionally only when files matching a glob changed (relative to the source's folder): then
+    targets get one prompt per file. A glob without a folder (`*.md`) matches at any depth; with a
+    folder (`implement/ads/*.md`) `*` stays inside it, and `**` stands for any number of folders.
   - **schedule**: standard 5-field cron, in the server's local time.
   - **watch files**: a glob relative to the project folder; fires for files that appear or change.
   - **inbox**: a new item in the project's inbox (optionally matching a glob).
@@ -309,11 +311,20 @@ Details:
   the trigger shows "failed".
 - Hidden folders (including `.agentsproject`), `node_modules`, `.venv` and build folders are not scanned.
 - Deleting a node removes it from every trigger.
-- **Queues** show on the board as a row of amber pips with a count (hover for the list):
+- **Waiting work** shows on the board as a row of amber pips with a count (hover for the list):
   - on a *watch* or *after* trigger whose pattern has a folder (like `implement/queue/*.md`): the
     files matching it right now (in the project folder, or the source node's folder for *after*),
-    oldest first. A folder that is emptied as work is done is a queue.
+    oldest first. Where work moves files out of the folder, this is the queue; files that stay there
+    (waiting for a later step) are counted too.
   - on a node: runs waiting for its current run to finish (runs of one node go one after another).
+
+Hovering a *running* or *working* count or indicator lists the nodes by name.
+
+## Project status
+
+The **Status** tab (left of Settings) sums up a project: its folder, how many nodes, triggers and groups it has and what is
+running, health warnings, the links of its nodes (**Open URL after start**) and its schedules with cron
+expression, next run, target nodes and last run.
 
 ## Inbox
 
@@ -430,7 +441,9 @@ The same move-in is `POST /api/groups/{id}/members` (`add`, `remove`, `arrange`)
 ### Collapsing groups
 
 The **−** in a group's label collapses it into one card (name, number of nodes and triggers, how many are
-working); **+** or a double click opens it again. Links to and from its members attach to the card.
+working); **+** expands it again. A click on the card opens the group in a window with its nodes and
+triggers, without expanding it on the board: open them there or drag them around. Connections are made
+on the board. Links to and from its members attach to the card.
 Nothing around the group moves: an open group has a black background and lies on top of the collapsed
 groups it overlaps. So rarely used groups can sit collapsed side by side and be opened one at a time.
 Auto layout never opens, closes or moves a group, and keeps other nodes clear of it. Stored as
@@ -448,6 +461,12 @@ Off: free placement, no dots. The setting (like the mini map's, the compass butt
 
 ### Auto layout
 
+When the assistant finishes a turn that changed the board, the view fits everything again. New nodes,
+triggers and groups are placed in a free spot close to what is already there.
+
+**Full screen** (the button next to **Add**, top right of the board) shows the board and the assistant
+over the whole window; the button or Esc leaves it.
+
 **Auto layout** (the first icon top left of the board) arranges the nodes outside groups left to right along the
 triggers: chains in straight rows, branches side by side, separate flows stacked, unconnected nodes in a
 grid below. Groups are left exactly as they are (position, size, members); the layout is lined up with
@@ -457,10 +476,13 @@ the same thing (MCP tool `auto_layout`) after it adds or connects nodes. Code: `
 ### Project kick start
 
 **New project → Start: GitHub repository**: enter a repository address (https or `git@github.com:`,
-`…/tree/main` links work too) and where the project folder goes. The server clones it into a new folder
-(no prompts; private repositories need git access on the server), creates the project and hands the
-assistant a kick-start task: analyse the code (README, manifests, scripts, CI, tests), then create a first
-set of nodes without running them: `install`, `build`, `test` (shell jobs), `run` (shell service), a
+`…/tree/main` links work too), pick the **project folder** and name the subfolder to check out to (the
+repository's name by default). For `myfolder` and `…/myproject` the project is `myfolder/`, the code is in
+`myfolder/myproject/`. The project folder may already hold files; the subfolder must be new or empty. The
+server clones (no prompts; private repositories need git access on the server), creates the project and
+hands the assistant a kick-start task: analyse the code (README, manifests, scripts, CI, tests), then create a first
+set of nodes (shell nodes work in the subfolder, Claude agents in the project folder, so they also reach
+the inbox and documents) without running them: `install`, `build`, `test` (shell jobs), `run` (shell service), a
 Claude agent `developer` whose prompt describes the project, and the loop: after developer → build →
 test. The project opens with the assistant panel, so you can follow along and refine the setup.
 

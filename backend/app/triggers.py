@@ -128,8 +128,20 @@ def _scan_for(triggers: list[dict], root: Path, since: float) -> dict[str, list[
 
 
 def matches(rel: str, pattern: str) -> bool:
-    # fnmatch's * also matches "/", so "*.md" matches at any depth; also try the basename.
-    return fnmatch.fnmatch(rel, pattern) or fnmatch.fnmatch(os.path.basename(rel), pattern)
+    """A pattern without a folder ("*.md") matches the file name at any depth. One with a folder
+    ("implement/ads/*.md") is matched folder by folder, so * stays inside its folder and files
+    filed away in done/ below it don't count; ** stands for any number of folders."""
+    if "/" not in pattern:
+        return fnmatch.fnmatch(os.path.basename(rel), pattern)
+
+    def walk(parts: list[str], globs: list[str]) -> bool:
+        if not globs:
+            return not parts
+        if globs[0] == "**":
+            return walk(parts, globs[1:]) or bool(parts) and walk(parts[1:], globs)
+        return bool(parts) and fnmatch.fnmatch(parts[0], globs[0]) and walk(parts[1:], globs[1:])
+
+    return walk(rel.split("/"), pattern.split("/"))
 
 
 MAX_CONTENT = 200_000

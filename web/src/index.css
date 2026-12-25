@@ -630,6 +630,8 @@ body {
 
 /* Configuration tab: board/list on the left, assistant chat on the right */
 .config-split { display: flex; gap: 12px; min-height: 0; }
+/* over the whole window, below antd's dialogs and menus (1000 and up) */
+.config-split.full { position: fixed; inset: 0; z-index: 900; padding: 10px; padding-top: max(10px, env(safe-area-inset-top)); background: #0b0d11; }
 .config-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .config-main > * { flex: 1; min-height: 0; }
 .config-main > .ant-empty { flex: none; }
@@ -993,3 +995,23 @@ body {
 .docs-star:hover { color: #ffb84d; }
 .fb-md-live { height: 100%; }
 .fb-md-live .cm-editor { height: 100%; }
+
+/* a collapsed group opened in a modal */
+.group-modal-board { height: min(70vh, 720px); display: flex; flex-direction: column; }
+.group-modal-board > .board-wrap { flex: 1; min-height: 0; height: auto; }
+.group-modal-desc { margin-bottom: 8px; white-space: pre-wrap; opacity: 0.7; }
+.group-modal-board .react-flow__node .board-handle.react-flow__handle { opacity: 0; } /* nothing to connect in there */
+
+/* project status tab */
+.project-status { overflow: auto; display: flex; flex-direction: column; gap: 22px; padding-bottom: 12px; }
+.project-status h3 { margin: 0 0 8px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #5d6576; }
+.status-stats { display: flex; flex-wrap: wrap; gap: 10px; }
+.status-stat { display: flex; flex-direction: column; min-width: 96px; padding: 10px 14px; border: 1px solid #1b2029; border-radius: 10px; background: #0e1015; }
+.status-stat b { font-size: 20px; }
+.status-stat span, .status-stat small, .status-note { color: #8a93a6; font-size: 12px; }
+.status-warning { margin-top: 8px; color: #ffb84d; font-size: 12.5px; }
+.status-link { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.status-link a { overflow-wrap: anywhere; font-size: 12px; }
+
+/* New project: where the checkout ends up */
+.checkout-preview { margin: 8px 0 0; padding: 8px 12px; border: 1px solid #1b2029; border-radius: 8px; background: #0b0d11; font-family: "JetBrains Mono", monospace; font-size: 12px; line-height: 1.5; overflow-x: auto; }

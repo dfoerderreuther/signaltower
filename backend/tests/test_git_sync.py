@@ -55,3 +55,12 @@ class GitSyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.json()["conflicts"], [])
         await self.git(other, "pull", "-q")
         self.assertEqual((other / "a.txt").read_text(), "both\n")
+
+    async def test_without_a_remote_only_commits(self):
+        await self.init(self.root)
+        (self.root / "a.txt").write_text("one\n")
+        response = self.sync("a.txt")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["conflicts"], [])
+        self.assertFalse(response.json()["status"]["remote"])
+        self.assertNotIn("a.txt", [c["path"] for c in response.json()["status"]["changes"]])

@@ -513,6 +513,10 @@ async def update_agent(agent_id: str, body: AgentUpdate, _: dict = Depends(requi
     create = data.pop("create_home", False)
     if "home_dir" in data:
         data["home_dir"] = resolve_home(data["home_dir"], current["project_id"], create)
+        if Path(data["home_dir"]).resolve() != Path(current["home_dir"]).resolve():
+            # a conversation belongs to the folder it was started in: it can't be resumed elsewhere
+            for key in ("claude_session", "copilot_session"):
+                store.set_session(agent_id, None, key)
     if data.get("group_id") and not store.get_group(data["group_id"]):
         raise HTTPException(400, "Group not found")
     if "mode" in data and (data["mode"] == "shell") != (current["mode"] == "shell"):

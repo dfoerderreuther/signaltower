@@ -175,6 +175,7 @@ async def status(project_id: str, repo: str = "", fetch: bool = False):
         "branch": branch.strip(),
         "head": head_info,
         "upstream": upstream,
+        "remote": bool(await _remotes(root)),
         "ahead": ahead,
         "behind": behind,
         "changes": await _changes(root, prefix),
@@ -279,7 +280,12 @@ async def push(project_id: str, repo: str = ""):
         raise HTTPException(400, "Not a git repository")
     root, _ = info
     has_upstream = (await _git(root, "rev-parse", "--abbrev-ref", "@{upstream}", check=False))[0] == 0
-    args = ["push"] if has_upstream else ["push", "-u", "origin", "HEAD"]
+    args = ["push"]
+    if not has_upstream:
+        remotes = await _remotes(root)
+        if not remotes:
+            raise HTTPException(400, "This repository has no remote to push to")
+        args += ["-u", "origin" if "origin" in remotes else remotes[0], "HEAD"]
     _, out, err = await _git(root, *args, timeout=120)
     return {"output": (out + err).strip(), "status": await status(project_id, repo, fetch=False)}
 
@@ -288,6 +294,11 @@ class SyncIn(BaseModel):
     repo: str = ""
     message: str = Field(default="", max_length=10000)
     paths: list[str] = []
+
+
+async def _remotes(root: Path) -> list[str]:
+    _, out, _ = await _git(root, "remote", check=False)
+    return out.split()
 
 
 async def _unmerged(top: Path) -> list[str]:
@@ -317,7 +328,7 @@ async def _finish_merge(top: Path) -> None:
 
 @router.post("/sync")
 async def sync(project_id: str, body: SyncIn):
-    """Commit the selected files, merge the upstream branch and push.
+    """Commit the selected files, merge the upstream branch and push. Without a remote it only commits.
 
     A conflicting merge stays open with markers in the files; the next sync commits it."""
     info = await _repo(project_id, body.repo)
@@ -341,5 +352,7 @@ async def sync(project_id: str, body: SyncIn):
             if not conflicts:
                 raise HTTPException(400, output or "git pull failed")
             return {"output": output, "conflicts": conflicts, "status": await status(project_id, body.repo, fetch=False)}
+    if not await _remotes(root):
+        return {"output": output, "conflicts": [], "status": await status(project_id, body.repo, fetch=False)}
     pushed = await push(project_id, body.repo)
     return {"output": f"{output}\n{pushed['output']}".strip(), "conflicts": [], "status": pushed["status"]}

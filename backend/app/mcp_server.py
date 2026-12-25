@@ -24,6 +24,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 from app.config import API_PORT  # noqa: E402
+from app.layout import AGENT, TRIGGER, group_rect, nearest_free  # noqa: E402
 
 API = os.environ.get("AGENTS_API_URL") or f"http://127.0.0.1:{API_PORT}"
 TOKEN_FILE = Path(os.environ.get("AGENTS_MCP_TOKEN_FILE") or BACKEND / ".runtime" / "mcp-token")
@@ -154,15 +155,15 @@ def _trigger_out(t: dict, names: dict[str, str]) -> dict:
     return out
 
 
-async def _free_spot(project_id: str) -> tuple[float, float]:
-    """Right of the right-most node on the board."""
-    nodes = [n for n in await _call("GET", "/api/agents") if n["project_id"] == project_id and n.get("board_x") is not None and not n.get("group_id")]
-    ts = [t for t in await _call("GET", "/api/triggers") if t["project_id"] == project_id and t.get("board_x") is not None]
-    ts = [t for t in ts if not t.get("group_id")]
-    gs = [g for g in await _call("GET", "/api/groups") if g["project_id"] == project_id]
-    xs = [n["board_x"] + 300 for n in nodes] + [t["board_x"] + 300 for t in ts] + [g["x"] + g["width"] + 80 for g in gs]
-    ys = [n["board_y"] for n in nodes] + [t["board_y"] for t in ts] + [g["y"] for g in gs]
-    return (max(xs) if xs else 80.0, (min(ys) if ys else 80.0))
+async def _free_spot(project_id: str, size: tuple[float, float] = AGENT,
+                     near: tuple[float, float] | None = None) -> tuple[float, float]:
+    """A free place close to what is on the board (next to `near`, when given)."""
+    items = [(n, AGENT) for n in await _call("GET", "/api/agents")]
+    items += [(t, TRIGGER) for t in await _call("GET", "/api/triggers")]
+    rects = [(n["board_x"], n["board_y"], *box) for n, box in items
+             if n["project_id"] == project_id and n.get("board_x") is not None and not n.get("group_id")]
+    rects += [group_rect(g) for g in await _call("GET", "/api/groups") if g["project_id"] == project_id]
+    return nearest_free(*size, rects, near)
 
 
 async def _group(ref: str, project_id: str) -> dict:
@@ -337,7 +338,7 @@ async def create_node(
     after the user clicks Start or Restart. Automatic and MCP starts do not open it. "" disables it.
     workdir: subfolder of the project folder (created if missing); default the project folder.
     group: name or id of a group to put it in (placed inside, the group grows to fit).
-    x, y: board position; default right of the existing nodes."""
+    x, y: board position; default a free place next to what is there."""
     p = await _project(project)
     g = await _group(group, p["id"]) if group else None
     if x is None or y is None:
@@ -388,13 +389,16 @@ async def update_node(
     color: str | None = None,
     x: float | None = None,
     y: float | None = None,
+    workdir: str | None = None,
 ) -> dict:
     """Change a node. Only the given fields change; "" clears a text field (e.g. prompt="").
     shutdown_command: shells only; the graceful shutdown command for Pause, Stop/Restart and server
     shutdown, run in the working folder before remaining processes are terminated. "" disables it.
     autostart: start terminal agents or shell jobs/services on server startup and project Resume.
     open_url: shells only; optional HTTP(S) URL linked on the node, opened in a new tab after a
-    browser Start/Restart click. Automatic and MCP starts do not open it. "" disables it."""
+    browser Start/Restart click. Automatic and MCP starts do not open it. "" disables it.
+    workdir: subfolder of the project folder (created if missing), "." for the project folder itself.
+    Changing it keeps the node and its triggers; a Claude or Copilot conversation starts afresh."""
     n = await _node(node, project)
     body = _clean({
         "name": name, "prompt": prompt, "system": system, "model": model, "command": command, "output": output,
@@ -403,6 +407,11 @@ async def update_node(
         "permission_mode": permission_mode, "allowed_tools": allowed_tools, "greet": greet, "show_tab": show_tab, "tab_name": tab_name, "color": color,
         "board_x": x, "board_y": y,
     })
+    if workdir is not None:
+        folder = (await _project(n["project_id"]))["folder"]
+        sub = workdir.strip().strip("/")
+        body["home_dir"] = str(Path(folder) / sub) if sub not in ("", ".") else folder
+        body["create_home"] = True
     if not body:
         raise ToolError("Nothing to change")
     return _node_out(await _call("PATCH", f"/api/agents/{n['id']}", body))
@@ -446,10 +455,8 @@ async def create_trigger(
     source_id = _match(nodes, source, "node")["id"] if source else None
     if x is None or y is None:
         pos = [(n["board_x"], n["board_y"]) for n in nodes if n["id"] in [source_id, *target_ids] and n.get("board_x") is not None]
-        if len(pos) >= 2:
-            x, y = sum(p_[0] for p_ in pos) / len(pos), sum(p_[1] for p_ in pos) / len(pos) + 10
-        else:
-            x, y = await _free_spot(p["id"])
+        near = (sum(p_[0] for p_ in pos) / len(pos), sum(p_[1] for p_ in pos) / len(pos) + 10) if pos else None
+        x, y = await _free_spot(p["id"], TRIGGER, near)
     body = _clean({"project_id": p["id"], "when": when, "target_ids": target_ids, "source_id": source_id, "pattern": pattern,
                    "cron": cron, "prompt": prompt, "name": name, "enabled": enabled, "board_x": x, "board_y": y})
     t = await _call("POST", "/api/triggers", body)
@@ -470,19 +477,22 @@ async def create_to_inbox(
     name: str | None = None,
     x: float | None = None,
     y: float | None = None,
+    group: str | None = None,
 ) -> dict:
     """Create a "To inbox" node: after the source node finishes, each file it created or changed that
     matches pattern becomes an inbox item of item_type, for a person to review. It is an end node (no
     targets). actions: what the reviewer can do with an item, e.g.
     [{"name": "Approve", "folder": "inbox/approved"}, {"name": "Move to backlog", "folder": "backlog"}];
     each moves the file to its folder (a watch trigger on that folder can start follow-up work).
-    Prefer this over telling an agent to write into the inbox folder itself."""
+    Prefer this over telling an agent to write into the inbox folder itself. Only files inside the source
+    node's workdir are seen. group: name or id of a group to put it in."""
     p = await _project(project)
+    g = await _group(group, p["id"]) if group else None
     nodes = [n for n in await _call("GET", "/api/agents") if n["project_id"] == p["id"]]
     src = _match(nodes, source, "node")
     if x is None or y is None:
         if src.get("board_x") is not None:
-            x, y = src["board_x"] + 300, src["board_y"] + 20
+            x, y = await _free_spot(p["id"], TRIGGER, (src["board_x"] + 300, src["board_y"] + 20))
         else:
             x, y = await _free_spot(p["id"])
     acts = [{"name": str(a.get("name", "")), "folder": str(a.get("folder", ""))} for a in (actions or [])] or [
@@ -563,10 +573,10 @@ async def create_group(project: str, name: str, members: list[str] | None = None
     members: names or ids of nodes and triggers to move in (laid out inside along their triggers; the
     group is sized to fit). Put a trigger in the group of the nodes it connects.
     description: shown at the top of the group. color: hex, default a free one.
-    x, y: board position; default right of everything on the board. Run auto_layout afterwards."""
+    x, y: board position; default a free place next to what is there. Run auto_layout afterwards."""
     p = await _project(project)
     if x is None or y is None:
-        x, y = await _free_spot(p["id"])
+        x, y = await _free_spot(p["id"], (320, 200))
     if not color:
         used = {g["color"] for g in await _call("GET", "/api/groups") if g["project_id"] == p["id"]}
         color = next((c for c in GROUP_COLORS if c not in used), GROUP_COLORS[0])

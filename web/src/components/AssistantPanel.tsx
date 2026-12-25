@@ -12,6 +12,8 @@ interface Props {
   provider: AssistantProvider;
   /** The assistant changed something: reload nodes and triggers. */
   onChanged: () => void;
+  /** The assistant started or finished a turn. */
+  onBusy?: (busy: boolean) => void;
   /** "docs": the full-access chat about the open file (Docs and Files), hidden until opened. */
   chat?: ChatKind;
   document?: string | null;
@@ -32,7 +34,7 @@ const DOC_SUGGESTIONS = [
 
 /** Chat with the selected CLI about the project: limited to the configuration next to the board,
  * with full access and about the open file next to Docs and Files. */
-export default function AssistantPanel({ project, available, provider, onChanged, chat = "config", document }: Props) {
+export default function AssistantPanel({ project, available, provider, onChanged, chat = "config", document, onBusy }: Props) {
   const docs = chat === "docs";
   const title = docs ? "Chat" : "Assistant";
   const storageKey = docs ? "signaltower.docchat" : "agents.assistant";
@@ -41,6 +43,7 @@ export default function AssistantPanel({ project, available, provider, onChanged
   const [open, setOpenState] = useState(() => (docs ? localStorage.getItem(storageKey) === "open" : localStorage.getItem(storageKey) !== "closed"));
   const [entries, setEntries] = useState<TranscriptEntry[]>([]);
   const [busy, setBusy] = useState(false);
+  useEffect(() => onBusy?.(busy), [busy]);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const seq = useRef(0);

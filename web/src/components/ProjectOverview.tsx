@@ -48,8 +48,8 @@ export default function ProjectOverview({ projects, agents, triggers, fsRoot, on
             <div className="project-card-stats mono">
               <span><b>{nodes.length}</b> nodes</span>
               <span><b>{trigs.length}</b> triggers</span>
-              <span><b style={{ color: running ? C.idle : undefined }}>{running}</b> running</span>
-              <span><b style={{ color: working ? C.busy : undefined }}>{working}</b> working</span>
+              <span title={nodes.filter((a) => a.runtime.status === "idle" || a.runtime.status === "busy").map((a) => a.name).join("\n")}><b style={{ color: running ? C.idle : undefined }}>{running}</b> running</span>
+              <span title={nodes.filter((a) => a.runtime.status === "busy").map((a) => a.name).join("\n")}><b style={{ color: working ? C.busy : undefined }}>{working}</b> working</span>
             </div>
             <div className="project-card-foot">
               {p.inbox_count > 0 && (

@@ -285,6 +285,8 @@ export type GitStatus =
       branch: string;
       head: { hash: string; short: string; subject: string; author: string; time: number } | null;
       upstream: string | null;
+      /** False: a local repository; Sync only commits. */
+      remote: boolean;
       ahead: number | null;
       behind: number | null;
       changes: GitChange[];

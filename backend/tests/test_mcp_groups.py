@@ -51,6 +51,13 @@ class McpGroupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([x for x in store.list_groups() if x["project_id"] == self.project["id"]], [])
         self.assertIsNone(store.get_node(nodes["Writer"]["id"])["group_id"])
 
+    async def test_to_inbox_and_workdir_change(self):
+        await self.tool("create_node", project="Test", name="Intake", type="shell_job", command="true", workdir="code")
+        node = await self.tool("update_node", node="Intake", project="Test", workdir=".")
+        self.assertEqual(store.get_node(node["id"])["workdir"], ".")
+        t = await self.tool("create_to_inbox", project="Test", source="Intake", item_type="backlog")
+        self.assertEqual(t["to_inbox"]["type"], "backlog")
+
 
 if __name__ == "__main__":
     unittest.main()

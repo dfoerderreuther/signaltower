@@ -74,6 +74,9 @@ type LinkEdge = Edge<LinkEdgeData, "link">;
 const NODE_W = 236;
 const TRIGGER_W = 190;
 const TRIGGER_COLOR = "#ffb84d";
+const NO_GROUPS: BoardGroup[] = []; // stable: a new array each render would re-place every node
+// room for the group labels, which stick out above their frames (a bare number would mean pixels)
+const FIT = { padding: "32px", maxZoom: 1.1 } as const;
 const COLLAPSED_W = 240; // keep in step with backend/app/layout.py COLLAPSED
 const COLLAPSED_H = 76;
 const GRID = 20; // board grid: dots, and the step nodes and groups snap to while it is on
@@ -284,8 +287,8 @@ function TriggerNodeView({ data, selected }: NodeProps<TriggerNode>) {
       {t.backlog && (
         <QueueChip
           count={t.backlog.count}
-          label={t.backlog.count === 1 ? "file queued" : "files queued"}
-          title={<>Files in the queue ({t.pattern}), oldest first:<ol style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+          label={t.backlog.count === 1 ? "file" : "files"}
+          title={<>Files matching {t.pattern} now, oldest first:<ol style={{ margin: "4px 0 0", paddingLeft: 18 }}>
             {t.backlog.files.map((f) => <li key={f} className="mono" style={{ fontSize: 11 }}>{f}</li>)}
             {t.backlog.count > t.backlog.files.length && <li style={{ listStyle: "none" }}>… and {t.backlog.count - t.backlog.files.length} more</li>}
           </ol></>}
@@ -343,7 +346,7 @@ function BoxNodeView({ id, data, selected }: NodeProps<BoxNode>) {
     const parts = [`${members.agents} node${members.agents === 1 ? "" : "s"}`];
     if (members.triggers) parts.push(`${members.triggers} trigger${members.triggers === 1 ? "" : "s"}`);
     return (
-      <div className={`box-card ${selected ? "selected" : ""}`} style={{ ["--box-color" as string]: group.color }} onDoubleClick={() => onToggle(group)}>
+      <div className={`box-card ${selected ? "selected" : ""}`} style={{ ["--box-color" as string]: group.color }}>
         <Handle type="target" id="l" position={Position.Left} className="board-handle" />
         <Handle type="target" id="t" position={Position.Top} className="board-handle" />
         <Flex align="center" gap={8}>
@@ -563,12 +566,17 @@ interface Props {
   /** Counts up when Add → Group is clicked: add a group at a free spot. */
   groupRequest?: number;
   onGroupRequestDone?: () => void;
+  /** Set on the board inside a group's modal: `agents` and `triggers` are its members, placed
+   *  as in the frame, with no frame around them. */
+  groupView?: boolean;
+  /** While the assistant works: when it is done and has changed the board, the view fits it all. */
+  assistantBusy?: boolean;
 }
 
-function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, showProject, onOpen, onOpenTrigger, onConnect, onConnectToEmpty, onChanged, groupRequest, onGroupRequestDone }: Props) {
+function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, showProject, onOpen, onOpenTrigger, onConnect, onConnectToEmpty, onChanged, groupRequest, onGroupRequestDone, groupView, assistantBusy }: Props) {
   const rf = useReactFlow<BoardNode, LinkEdge>();
   const viewportScope = scope.kind === "project" ? `project:${scope.id}` : "all";
-  const [initialViewport] = useState(() => readBoardViewport(viewportScope));
+  const [initialViewport] = useState(() => (groupView ? undefined : readBoardViewport(viewportScope)));
   const { message } = App.useApp();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<BoardNode>([]);
@@ -588,6 +596,7 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
       return !on;
     });
   const [editingGroup, setEditingGroup] = useState<BoardGroup | null>(null);
+  const [viewingGroupId, setViewingGroupId] = useState<string | null>(null);
   const [arranging, setArranging] = useState(false);
   async function autoLayout() {
     if (scope.kind !== "project") return;
@@ -600,7 +609,7 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
       }
       await api.autoLayout(scope.id, sizes);
       onChanged();
-      setTimeout(() => rf.fitView({ padding: 0.2, maxZoom: 1.1, duration: 400 }), 400);
+      setTimeout(() => rf.fitView({ ...FIT, duration: 400 }), 400);
     } catch (e) {
       message.error((e as Error).message);
     } finally {
@@ -752,9 +761,9 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
           const own = n.group_id ? groupById.get(n.group_id) : undefined;
           // stored relative to its group; shown absolute when that group isn't on this board
           position = own && !parent ? { x: own.x + n.board_x, y: own.y + n.board_y } : { x: n.board_x, y: n.board_y };
-        } else if (parent) {
-          const slot = slotInGroup.get(parent) ?? 0;
-          slotInGroup.set(parent, slot + 1);
+        } else if (parent || groupView) {
+          const slot = slotInGroup.get(parent ?? "") ?? 0;
+          slotInGroup.set(parent ?? "", slot + 1);
           position = { x: 24, y: 56 + slot * 130 };
         } else {
           position = layout.get(n.id)!;
@@ -781,7 +790,7 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
       });
       return [...boxNodes, ...agentNodes, ...triggerNodes]; // parents must precede children
     });
-  }, [agents, visibleTriggers, links, visibleGroups, groupById, projectById, fsRoot, showProject, scheduled, onResized, setNodes, collapsedIds, membersOf, toggleGroup, runGroup]);
+  }, [agents, visibleTriggers, links, visibleGroups, groupById, projectById, fsRoot, showProject, scheduled, onResized, setNodes, collapsedIds, membersOf, toggleGroup, runGroup, groupView]);
 
   // Highlight the frame a node is being dragged over (touches only the frames' data).
   useEffect(() => {
@@ -1101,6 +1110,32 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
     [rf, shownNodes, setNodes],
   );
 
+  // what is where (as saved): tells whether an assistant turn changed the board
+  const placed = JSON.stringify([
+    [...agents, ...visibleTriggers].map((n) => [n.id, n.group_id, n.board_x, n.board_y]),
+    visibleGroups.map((g) => [g.id, g.x, g.y, g.width, g.height]),
+  ]);
+  const placedNow = useRef(placed);
+  placedNow.current = placed;
+  const placedBefore = useRef<string | null>(null);
+  useEffect(() => {
+    if (assistantBusy) {
+      placedBefore.current ??= placedNow.current;
+      return;
+    }
+    if (placedBefore.current === null) return;
+    // a moment for the last refresh to arrive and new nodes to be measured
+    const t = setTimeout(() => {
+      if (placedNow.current !== placedBefore.current) rf.fitView({ ...FIT, duration: 400 });
+      placedBefore.current = null;
+    }, 900);
+    return () => clearTimeout(t);
+  }, [assistantBusy, rf]);
+
+  const viewingGroup = viewingGroupId ? groupById.get(viewingGroupId) : undefined;
+  const viewedAgents = useMemo(() => agents.filter((a) => a.group_id === viewingGroupId), [agents, viewingGroupId]);
+  const viewedTriggers = useMemo(() => visibleTriggers.filter((t) => t.group_id === viewingGroupId), [visibleTriggers, viewingGroupId]);
+
   return (
     <div className="board-wrap" ref={wrapRef}>
       <ReactFlow<BoardNode, LinkEdge>
@@ -1113,21 +1148,25 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
         onNodesChange={onNodesChange}
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
-        onNodeClick={(_, node) => {
-          if (node.type === "agent") onOpen(node.data.agent);
+        onNodeClick={(event, node) => {
+          // a click in a popover of the node (the Stop confirmation) bubbles here too
+          if (!event.currentTarget.contains(event.target as Element)) return;
+          if (node.type === "box" && node.data.group.collapsed) setViewingGroupId(node.id);
+          else if (node.type === "agent") onOpen(node.data.agent);
           else if (node.type === "trigger") onOpenTrigger(node.data.trigger);
         }}
         onEdgeClick={(_, edge) => edge.data && onOpenTrigger(edge.data.trigger)}
         onPaneClick={selectGroupAt}
         onConnect={handleConnect}
         onConnectEnd={handleConnectEnd}
+        nodesConnectable={!groupView} // a trigger made in there would land outside the group
         isValidConnection={isValidConnection}
         forceColorMode="dark"
         zIndexMode="manual" // collapsed groups 10 < open groups 20 < selected group 24 < links 25 < nodes 30 < selected node 35
         defaultViewport={initialViewport}
-        onMoveEnd={(_, viewport) => saveBoardViewport(viewportScope, viewport)}
+        onMoveEnd={(_, viewport) => { if (!groupView) saveBoardViewport(viewportScope, viewport); }}
         fitView={!initialViewport}
-        fitViewOptions={{ padding: 0.2, maxZoom: 1.1 }}
+        fitViewOptions={FIT}
         minZoom={0.25}
         maxZoom={1.6}
         nodeDragThreshold={4}
@@ -1136,7 +1175,7 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
         {grid && <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.5} color="#3a4256" />}
         <Panel position="top-left">
           <Flex vertical gap={4} className="board-tools">
-            {scope.kind === "project" && (
+            {scope.kind === "project" && !groupView && (
               <Tooltip title="Auto layout: arrange the nodes outside groups along the triggers; groups stay as they are">
                 <Button size="small" icon={<ApartmentOutlined />} loading={arranging} onClick={autoLayout} aria-label="Auto layout" />
               </Tooltip>
@@ -1153,17 +1192,17 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
             </Tooltip>
           </Flex>
         </Panel>
-        <Controls showInteractive={false}>
-          <ControlButton
+        <Controls showInteractive={false} fitViewOptions={FIT}>
+          {!groupView && <ControlButton
             onClick={toggleMiniMap}
             title={miniMap ? "Hide mini map" : "Show mini map"}
             aria-pressed={miniMap}
             className={miniMap ? "minimap-toggle on" : "minimap-toggle"}
           >
             <CompassOutlined />
-          </ControlButton>
+          </ControlButton>}
         </Controls>
-        {miniMap && <MiniMap
+        {miniMap && !groupView && <MiniMap
           pannable
           zoomable
           nodeColor={(n) =>
@@ -1185,6 +1224,38 @@ function BoardInner({ agents, triggers, groups, scope, projectById, fsRoot, show
           }}
           onDeleted={groupDeleted}
         />
+      )}
+      {viewingGroup && (
+        <Modal
+          open
+          width="min(1100px, 96vw)"
+          footer={null}
+          onCancel={() => setViewingGroupId(null)}
+          title={
+            <Flex align="center" gap={8}>
+              <span className="box-card-swatch" style={{ ["--box-color" as string]: viewingGroup.color }} />
+              <span>{viewingGroup.name}</span>
+            </Flex>
+          }
+        >
+          {viewingGroup.description && <div className="group-modal-desc">{viewingGroup.description}</div>}
+          <div className="group-modal-board">
+            <Board
+              agents={viewedAgents}
+              triggers={viewedTriggers}
+              groups={NO_GROUPS}
+              scope={{ kind: "project", id: viewingGroup.project_id }}
+              groupView
+              projectById={projectById}
+              fsRoot={fsRoot}
+              showProject={showProject}
+              onOpen={onOpen}
+              onOpenTrigger={onOpenTrigger}
+              onConnect={onConnect}
+              onChanged={onChanged}
+            />
+          </div>
+        </Modal>
       )}
     </div>
   );

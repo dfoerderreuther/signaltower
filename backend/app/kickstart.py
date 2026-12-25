@@ -19,7 +19,7 @@ KICKSTARTS = [
     {
         "id": "github",
         "title": "GitHub repository",
-        "description": "Clone a repository; the assistant analyses it and sets up build, run, test and a Claude developer agent.",
+        "description": "Check a repository out into the project folder; the assistant analyses it and sets up build, run, test and a Claude developer agent.",
         "fields": [{"name": "url", "label": "Repository", "placeholder": "https://github.com/owner/repo"}],
     },
 ]
@@ -51,6 +51,14 @@ def github_repo(url: str) -> tuple[str, str, str]:
     return clone, owner, repo
 
 
+def checkout_dir(params: dict) -> str:
+    """The subfolder of the project folder the repository goes into; default: its name."""
+    name = (params.get("dir") or "").strip() or github_repo(params.get("url", ""))[2]
+    if "/" in name or "\\" in name or "\0" in name or name in (".", "..", ".agentsproject", ".git"):
+        raise KickstartError("The checkout subfolder is a single folder name, e.g. myproject")
+    return name
+
+
 def default_name(kind: str, params: dict) -> str:
     if kind == "github":
         return github_repo(params.get("url", ""))[2]
@@ -58,15 +66,19 @@ def default_name(kind: str, params: dict) -> str:
 
 
 async def prepare(kind: str, params: dict, folder: Path) -> None:
-    """Fill the (new or empty) project folder before the project is created."""
+    """Fill the project folder before the project is created. GitHub: the repository is cloned
+    into a subfolder of it, which must be new or empty; the rest of the folder stays as it is."""
     get(kind)
-    if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
-        raise KickstartError(f"{folder} already exists and is not empty: pick a new folder for the clone")
+    if folder.exists() and not folder.is_dir():
+        raise KickstartError(f"{folder} is not a folder")
     if kind == "github":
         clone, _, _ = github_repo(params.get("url", ""))
+        target = folder / checkout_dir(params)
+        if target.is_symlink() or target.exists() and (not target.is_dir() or any(target.iterdir())):
+            raise KickstartError(f"{target} already exists and is not empty: pick another subfolder")
         env = os.environ | {"GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes"}
         proc = await asyncio.create_subprocess_exec(
-            "git", "clone", "--quiet", "--", clone, str(folder),
+            "git", "clone", "--quiet", "--", clone, str(target),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=env,
         )
         try:
@@ -86,8 +98,14 @@ def task(kind: str, params: dict, project: dict) -> tuple[str, str]:
     """(prompt for the assistant, short text shown in the chat)."""
     if kind == "github":
         clone, owner, repo = github_repo(params.get("url", ""))
+        sub = checkout_dir(params)
         shown = f"Kick start: analyse {owner}/{repo} and set up a first set of nodes."
-        prompt = f"""Project kick start. This project was just cloned from {clone} into {project['folder']}.
+        prompt = f"""Project kick start. The repository {clone} was just cloned into the
+subfolder `{sub}/` of this project's folder ({project['folder']}). The code lives there; the project
+folder around it is for the process (inbox, documents). Shell nodes (install, build, run, test) get the
+workdir `{sub}`. Claude agents keep the project folder as workdir, so they reach both: say in their
+prompt that the code and its git repository are in `{sub}/`, to read `{sub}/CLAUDE.md` or `{sub}/README.md`
+first and to run git and project commands there.
 
 1. Analyse it: read the README and the manifests and scripts (package.json, pyproject.toml, requirements*.txt,
    Cargo.toml, go.mod, Makefile, Dockerfile, CI workflows in .github/workflows, ...) and look at the source and
