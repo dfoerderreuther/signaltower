@@ -50,6 +50,7 @@ import type { TriggerInput } from "../lib/api";
 import ProjectDialog from "./ProjectDialog";
 import UsageWidget from "./UsageWidget";
 import SyncButton from "./SyncButton";
+import { announceFilesChanged } from "../lib/filesChanged";
 
 interface Props {
   user: SessionUser;
@@ -307,6 +308,13 @@ export default function Dashboard({ user, onUserChanged }: Props) {
         <Button type="primary" size={size} icon={<PlusOutlined />}>Add</Button>
       </Dropdown>
     );
+
+  // the full-access chat next to Docs and Files (one conversation for both)
+  const fileChat = (p: Project) => (document: string | null) => (
+    <AssistantPanel key={`docs-${p.id}-${assistantProvider}`} chat="docs" document={document} project={p}
+      provider={assistantProvider} available={providers[assistantProvider]}
+      onChanged={() => { announceFilesChanged(); refresh(); }} />
+  );
 
   // Configuration content: empty state, board or list (the assistant panel sits next to it)
   const shownNodes = visible ?? [];
@@ -606,9 +614,9 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                     }}
                   />
                 ) : current && shownTab === "docs" ? (
-                  <DocsBrowser key={current.id} projectId={current.id} />
+                  <DocsBrowser key={current.id} projectId={current.id} chat={fileChat(current)} />
                 ) : current && tab === "files" ? (
-                  <FileBrowser key={current.id} project={current} />
+                  <FileBrowser key={current.id} project={current} chat={fileChat(current)} />
                 ) : current && tab === "history" ? (
                   <ProjectHistory projectId={current.id} agents={visible} triggers={visibleTriggers} />
                 ) : current ? (

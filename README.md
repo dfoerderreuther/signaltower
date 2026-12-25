@@ -388,6 +388,14 @@ default to on. Disabling a provider blocks new nodes and new runs (manual, sched
 including its configuration assistant, without removing nodes or stopping work already running.
 The selected assistant is unavailable if its provider is disabled.
 
+## Chat next to Docs and Files
+
+The **Docs** and **Files** tabs have a **Chat** panel on the right, collapsed until you open it. It knows
+which file is open and has **full access**: it reads and edits files and runs commands as the user running
+the backend, without permission prompts (`bypassPermissions`, Copilot `--allow-all`), and it has the agents
+MCP server. Anyone who may use it can do what a terminal agent can. It uses the provider chosen in
+**Settings → Assistant**, with one conversation per user and project, shared by both tabs.
+
 ## Assistant and MCP server
 
 The **Configuration** tab has a chat panel on the right (collapsible): ask the selected assistant about the project

@@ -22,6 +22,7 @@ import { api, type FileEntry, type Project, type RepositoryInfo } from "../lib/a
 import { needsRepositoryExclusion, repositoryBadge, shouldSuggestExclusion } from "../lib/repositories";
 import FileViewer from "./FileViewer";
 import ErrorBoundary from "./ErrorBoundary";
+import { useFilesChanged } from "../lib/filesChanged";
 import { SideHideButton, SideRail, useSideCollapsed } from "./SideHandle";
 import { GitDiff, GitPanel } from "./GitPanel";
 import Terminal from "./Terminal";
@@ -32,6 +33,8 @@ interface Props {
   onClose?: () => void;
   /** Open this file first (relative to the project folder). */
   initialPath?: string | null;
+  /** Chat panel on the right, told which file is shown. */
+  chat?: (document: string | null) => React.ReactNode;
 }
 
 /** Tree node. Folders load their children when first opened. */
@@ -80,7 +83,7 @@ function nextRepository(nodes: FNode[], prompted: Set<string>): FNode | undefine
 }
 
 /** Project file browser: tree on the left, viewer/editor on the right. */
-export default function FileBrowser({ project, onClose, initialPath }: Props) {
+export default function FileBrowser({ project, onClose, initialPath, chat }: Props) {
   const { message, modal } = App.useApp();
   const [sideCollapsed, toggleSide] = useSideCollapsed("files");
   const [data, setData] = useState<FNode[]>([]);
@@ -127,6 +130,12 @@ export default function FileBrowser({ project, onClose, initialPath }: Props) {
     },
     [project.id],
   );
+
+  // the chat may have added or removed files: reload the folders already listed, parents first
+  useFilesChanged(async () => {
+    const loaded = (nodes: FNode[]): string[] => nodes.flatMap((n) => (n.dir && n.loaded ? [n.id, ...loaded(n.children ?? [])] : []));
+    for (const dir of ["", ...loaded(data)]) await load(dir);
+  });
 
   useEffect(() => {
     prompted.current = new Set();
@@ -555,7 +564,11 @@ export default function FileBrowser({ project, onClose, initialPath }: Props) {
     </>
   );
 
-  if (!onClose) return content;
+  if (!onClose) {
+    if (!chat) return content;
+    const shown = tab === "files" ? open : tab === "git" && diffOf ? (repo ? `${repo}/${diffOf}` : diffOf) : null;
+    return <div className="docs-split">{content}{chat(shown)}</div>;
+  }
   return (
     <Modal
       open

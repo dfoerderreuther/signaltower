@@ -9,6 +9,7 @@ import { languages } from "@codemirror/language-data";
 import { type EditorState, type Extension, type Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
+import { liveTables } from "./livePreviewTables";
 
 /** Turns a link or image target from the document into a URL the browser can load (relative files). */
 export type UrlResolver = (target: string) => string | null;
@@ -62,6 +63,12 @@ const theme = EditorView.theme(
     ".cm-lp-check": { verticalAlign: "middle", margin: "0 0.4em 0 0.1em", accentColor: "#c8f560", cursor: "pointer" },
     ".cm-lp-done": { textDecoration: "line-through", color: "#7f8aa0" },
     ".cm-lp-hr": { display: "inline-block", width: "100%", height: "1px", backgroundColor: "#2a303c", verticalAlign: "middle" },
+    ".cm-lp-table": { overflowX: "auto", padding: "6px 0", cursor: "text" },
+    ".cm-lp-table table": { borderCollapse: "collapse", fontSize: "0.92em", lineHeight: "1.45" },
+    ".cm-lp-table th, .cm-lp-table td": { border: "1px solid #252b37", padding: "5px 10px", textAlign: "left", verticalAlign: "top" },
+    ".cm-lp-table th": { backgroundColor: "#151922", color: "#eef1f6", fontWeight: "600" },
+    ".cm-lp-table-src": { fontFamily: "'JetBrains Mono', monospace", fontSize: "0.82em" },
+    ".cm-lp-table-src *": { fontSize: "inherit !important" },
     ".cm-lp-img": { maxWidth: "100%", maxHeight: "420px", borderRadius: "6px", display: "block", margin: "6px 0" },
   },
   { dark: true },
@@ -329,6 +336,6 @@ export function markdownEditor(opts: { live: boolean; resolve?: UrlResolver }): 
     theme,
     EditorView.lineWrapping,
     linkClicks(opts.resolve),
-    ...(opts.live ? [livePlugin(opts.resolve)] : []),
+    ...(opts.live ? [livePlugin(opts.resolve), liveTables(opts.resolve)] : []),
   ];
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { App, Button, Flex, Input, Popconfirm, Tooltip, Typography } from "antd";
 import { CommentOutlined, DoubleRightOutlined, PlusOutlined, SendOutlined, StopOutlined } from "@ant-design/icons";
-import { api, type AssistantProvider, type Project, type TranscriptEntry } from "../lib/api";
+import { api, type AssistantProvider, type ChatKind, type Project, type TranscriptEntry } from "../lib/api";
 import { MONO } from "../theme";
 import { TranscriptEntries } from "./Transcript";
 
@@ -12,6 +12,9 @@ interface Props {
   provider: AssistantProvider;
   /** The assistant changed something: reload nodes and triggers. */
   onChanged: () => void;
+  /** "docs": the full-access chat about the open file (Docs and Files), hidden until opened. */
+  chat?: ChatKind;
+  document?: string | null;
 }
 
 const SUGGESTIONS = [
@@ -21,11 +24,21 @@ const SUGGESTIONS = [
   "Why did the last run fail?",
 ];
 
-/** Chat with the selected CLI about the project through the agents MCP server. */
-export default function AssistantPanel({ project, available, provider, onChanged }: Props) {
+const DOC_SUGGESTIONS = [
+  "Summarize this file",
+  "What is unclear or missing here?",
+  "Does this match the rest of the project?",
+];
+
+/** Chat with the selected CLI about the project: limited to the configuration next to the board,
+ * with full access and about the open file next to Docs and Files. */
+export default function AssistantPanel({ project, available, provider, onChanged, chat = "config", document }: Props) {
+  const docs = chat === "docs";
+  const title = docs ? "Chat" : "Assistant";
+  const storageKey = docs ? "signaltower.docchat" : "agents.assistant";
   const providerName = provider === "github" ? "GitHub Copilot" : "Claude";
   const { message } = App.useApp();
-  const [open, setOpenState] = useState(() => localStorage.getItem("agents.assistant") !== "closed");
+  const [open, setOpenState] = useState(() => (docs ? localStorage.getItem(storageKey) === "open" : localStorage.getItem(storageKey) !== "closed"));
   const [entries, setEntries] = useState<TranscriptEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
@@ -35,7 +48,7 @@ export default function AssistantPanel({ project, available, provider, onChanged
   const stick = useRef(true);
 
   const setOpen = (v: boolean) => {
-    localStorage.setItem("agents.assistant", v ? "open" : "closed");
+    localStorage.setItem(storageKey, v ? "open" : "closed");
     setOpenState(v);
   };
 
@@ -43,11 +56,12 @@ export default function AssistantPanel({ project, available, provider, onChanged
     if (!open) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
+    let wasBusy = false;
     seq.current = 0;
     setEntries([]);
     async function poll() {
       try {
-        const t = await api.assistant(project.id, seq.current);
+        const t = await api.assistant(project.id, seq.current, chat);
         if (!alive) return;
         if (t.provider !== provider) {
           onChanged();
@@ -63,6 +77,8 @@ export default function AssistantPanel({ project, available, provider, onChanged
           if (t.entries.some((e) => e.kind === "tool_result")) onChanged(); // the board follows along
         }
         setBusy(t.runtime.status === "busy");
+        if (wasBusy && t.runtime.status !== "busy") onChanged(); // the last writes of the turn
+        wasBusy = t.runtime.status === "busy";
         timer = setTimeout(poll, t.runtime.status === "busy" ? 800 : 3000);
       } catch {
         if (alive) timer = setTimeout(poll, 5000);
@@ -85,7 +101,7 @@ export default function AssistantPanel({ project, available, provider, onChanged
     if (!msg) return;
     setSending(true);
     try {
-      await api.assistantSend(project.id, msg);
+      await api.assistantSend(project.id, msg, chat, document ?? "");
       setText("");
       stick.current = true;
       setBusy(true);
@@ -97,7 +113,7 @@ export default function AssistantPanel({ project, available, provider, onChanged
   }
 
   async function reset() {
-    await api.assistantReset(project.id);
+    await api.assistantReset(project.id, chat);
     seq.current = 0;
     setEntries([]);
     setBusy(false);
@@ -106,10 +122,10 @@ export default function AssistantPanel({ project, available, provider, onChanged
   if (!open) {
     return (
       <div className="assistant-collapsed">
-        <Tooltip title="Assistant" placement="left">
-          <Button type="text" icon={<CommentOutlined />} onClick={() => setOpen(true)} />
+        <Tooltip title={title} placement="left">
+          <Button type="text" aria-label={`Show ${title}`} icon={<CommentOutlined />} onClick={() => setOpen(true)} />
         </Tooltip>
-        <span className="assistant-collapsed-label" onClick={() => setOpen(true)}>Assistant</span>
+        <span className="assistant-collapsed-label" onClick={() => setOpen(true)}>{title}</span>
       </div>
     );
   }
@@ -118,8 +134,8 @@ export default function AssistantPanel({ project, available, provider, onChanged
     <div className="assistant hl">
       <Flex align="center" gap={6} className="assistant-head">
         <CommentOutlined style={{ color: project.color }} />
-        <span style={{ fontWeight: 600, flex: 1 }}>Assistant · {providerName}</span>
-        <Popconfirm title="Start a new conversation?" description="The chat is cleared; the configuration stays." okText="New conversation" onConfirm={reset}>
+        <span style={{ fontWeight: 600, flex: 1 }}>{title} · {providerName}</span>
+        <Popconfirm title="Start a new conversation?" description={docs ? "The chat is cleared." : "The chat is cleared; the configuration stays."} okText="New conversation" onConfirm={reset}>
           <Tooltip title="New conversation">
             <Button type="text" size="small" icon={<PlusOutlined />} disabled={!entries.length && !busy} />
           </Tooltip>
@@ -139,16 +155,22 @@ export default function AssistantPanel({ project, available, provider, onChanged
       >
         {!available ? (
           <Typography.Paragraph type="secondary" style={{ fontSize: 12.5 }}>
-            {providerName} is disabled in Settings → Agents{provider === "claude" ? " or not signed in (Settings → Claude login)" : ""}, so the assistant can't run. Settings → Assistant switches it to the other provider.
+            {providerName} is disabled in Settings → Agents{provider === "claude" ? " or not signed in (Settings → Claude login)" : ""}, so the {title.toLowerCase()} can't run. Settings → Assistant switches it to the other provider.
           </Typography.Paragraph>
         ) : entries.length === 0 && !busy ? (
           <div className="assistant-empty">
             <Typography.Paragraph type="secondary" style={{ fontSize: 12.5 }}>
-              Ask {providerName} about <b>{project.name}</b> or have it set things up: nodes, triggers, schedules, prompts.
-              Changes appear on the board right away. It can read the project's files but not edit them or run commands.
+              {docs ? (
+                <>Discuss the open file with {providerName}. It has full access: it can edit files and run commands without asking first.</>
+              ) : (
+                <>
+                  Ask {providerName} about <b>{project.name}</b> or have it set things up: nodes, triggers, schedules, prompts.
+                  Changes appear on the board right away. It can read the project's files but not edit them or run commands.
+                </>
+              )}
             </Typography.Paragraph>
             <Flex vertical gap={6}>
-              {SUGGESTIONS.map((s) => (
+              {(docs ? DOC_SUGGESTIONS : SUGGESTIONS).map((s) => (
                 <button key={s} className="assistant-suggestion" onClick={() => setText(s)}>{s}</button>
               ))}
             </Flex>
@@ -159,13 +181,16 @@ export default function AssistantPanel({ project, available, provider, onChanged
         {busy && <div className="hl-meta hl-working" style={{ color: project.color }}>working…</div>}
       </div>
 
+      {docs && (
+        <div className="assistant-document mono" title={document ?? undefined}>{document ? `About ${document}` : "No file open"}</div>
+      )}
       <Flex gap={6} align="flex-end" className="hl-input">
         <Input.TextArea
           value={text}
           disabled={!available}
           onChange={(e) => setText(e.target.value)}
           autoSize={{ minRows: 1, maxRows: 8 }}
-          placeholder={busy ? "Queued after the current answer…" : "Ask or describe a change…"}
+          placeholder={busy ? "Queued after the current answer…" : docs ? "Ask about this file…" : "Ask or describe a change…"}
           style={{ fontFamily: MONO, fontSize: 12.5 }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
@@ -176,7 +201,7 @@ export default function AssistantPanel({ project, available, provider, onChanged
         />
         {busy ? (
           <Tooltip title="Stop">
-            <Button danger icon={<StopOutlined />} onClick={() => api.assistantCancel(project.id)} />
+            <Button danger icon={<StopOutlined />} onClick={() => api.assistantCancel(project.id, chat)} />
           </Tooltip>
         ) : (
           <Button type="primary" icon={<SendOutlined />} loading={sending} disabled={!available} onClick={() => send()} />

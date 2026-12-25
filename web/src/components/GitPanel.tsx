@@ -170,7 +170,7 @@ function RepoPanel({ project, repo, active, onShow }: Omit<PanelProps, "onRepo">
         apply(res.status);
         setMsg("");
         onShow(null);
-        showSyncResult(modal, res);
+        showSyncResult(modal, message, res);
       } catch (e) {
         await refresh(); // the commit may have gone through before pull or push failed
         throw e;

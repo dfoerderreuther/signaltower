@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { App, Button, Tooltip } from "antd";
 import { CheckCircleOutlined, SyncOutlined } from "@ant-design/icons";
+import type { MessageInstance } from "antd/es/message/interface";
 import type { HookAPI as ModalApi } from "antd/es/modal/useModal";
 import { api, type GitStatus } from "../lib/api";
 import { C } from "../theme";
 
-export function showSyncResult(modal: ModalApi, res: { output: string; conflicts: string[] }) {
+/** A passing message on success; conflicts need action, so they stay in a dialog. */
+export function showSyncResult(modal: ModalApi, message: MessageInstance, res: { conflicts: string[] }) {
   if (res.conflicts.length) {
     modal.warning({
       title: "Merge conflicts",
@@ -18,7 +20,7 @@ export function showSyncResult(modal: ModalApi, res: { output: string; conflicts
       ),
     });
   } else {
-    modal.info({ title: "Synced", width: 560, content: <pre className="git-output">{res.output || "Done."}</pre> });
+    message.success("Synced");
   }
 }
 
@@ -69,7 +71,7 @@ export default function SyncButton({ projectId, tab, compact }: { projectId: str
       const paths = now.changes.filter((c) => !c.blocked).map((c) => c.path);
       const res = await api.gitSync(projectId, "", "", paths);
       setSt(res.status);
-      showSyncResult(modal, res);
+      showSyncResult(modal, message, res);
     } catch (e) {
       message.error((e as Error).message);
       check();

@@ -10,6 +10,7 @@ import { languages } from "@codemirror/language-data";
 import { api, type FileContent } from "../lib/api";
 import { markdownEditor } from "../lib/livePreview";
 import { relTime } from "../lib/format";
+import { useFilesChanged } from "../lib/filesChanged";
 
 interface Props {
   project: string;
@@ -106,6 +107,17 @@ export default function FileViewer({ project, path, ensureReadme = false, onDirt
     setText(value);
     if (doc.current) doc.current.text = value;
   }
+
+  // follow edits the chat made, unless there is something unsaved here (saving then asks)
+  useFilesChanged(async () => {
+    const d = doc.current;
+    if (!d || d.text !== d.saved || d.blocked) return;
+    const f = await api.readFile(d.project, d.path).catch(() => null);
+    if (!f || f.text == null || f.mtime === d.mtime || doc.current !== d || d.text !== d.saved) return;
+    Object.assign(d, { text: f.text, saved: f.text, mtime: f.mtime });
+    setFile(f);
+    setText(f.text);
+  });
 
   /** Writes a file's current text; saves of one file run one after the other. */
   function persist(d: Doc, force = false): Promise<void> {

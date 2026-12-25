@@ -371,6 +371,13 @@ class PromptIn(BaseModel):
     text: str | None = Field(default=None, max_length=50000)
 
 
+class ChatIn(PromptIn):
+    document: str = Field(default="", max_length=1000)  # docs chat: the open document
+
+
+Chat = Literal["config", "docs"]  # which chat panel of a project
+
+
 class ReorderIn(BaseModel):
     ids: list[str]
 
@@ -602,40 +609,41 @@ def _assistant_project(project_id: str) -> dict:
 
 
 @app.get("/api/projects/{project_id}/assistant")
-async def assistant_transcript(project_id: str, after: int = 0, user: dict = Depends(require_user)):
+async def assistant_transcript(project_id: str, after: int = 0, chat: Chat = "config", user: dict = Depends(require_user)):
     _assistant_project(project_id)
-    r = assistant.runner(user["id"], project_id)
+    r = assistant.runner(user["id"], project_id, chat=chat)
     return {"entries": r.since(after), "seq": r.seq, "runtime": r.runtime(),
             "provider": providers.settings()["assistant_provider"]}
 
 
 @app.post("/api/projects/{project_id}/assistant")
-async def assistant_send(project_id: str, body: PromptIn, user: dict = Depends(require_user)):
+async def assistant_send(project_id: str, body: ChatIn, chat: Chat = "config", user: dict = Depends(require_user)):
     _assistant_project(project_id)
     if not (body.text or "").strip():
         raise HTTPException(400, "Empty message")
     provider = providers.settings()["assistant_provider"]
     if not providers.enabled(provider):
         raise HTTPException(400, f"The {provider} assistant is disabled in Settings → Agents (Settings → Assistant picks the other provider)")
-    task = asyncio.create_task(assistant.send(user["id"], project_id, body.text.strip(), provider=provider))
+    task = asyncio.create_task(assistant.send(user["id"], project_id, body.text.strip(), provider=provider,
+                                              chat=chat, document=body.document))
     _background.add(task)
     task.add_done_callback(_background.discard)
     return {"ok": True}
 
 
 @app.post("/api/projects/{project_id}/assistant/cancel")
-async def assistant_cancel(project_id: str, user: dict = Depends(require_user)):
+async def assistant_cancel(project_id: str, chat: Chat = "config", user: dict = Depends(require_user)):
     _assistant_project(project_id)
-    await assistant.runner(user["id"], project_id).cancel()
+    await assistant.runner(user["id"], project_id, chat=chat).cancel()
     return {"ok": True}
 
 
 @app.post("/api/projects/{project_id}/assistant/reset")
-async def assistant_reset(project_id: str, user: dict = Depends(require_user)):
+async def assistant_reset(project_id: str, chat: Chat = "config", user: dict = Depends(require_user)):
     """New conversation: forget the claude session and clear the chat."""
     _assistant_project(project_id)
-    await assistant.runner(user["id"], project_id).cancel()
-    assistant.reset(user["id"], project_id)
+    await assistant.runner(user["id"], project_id, chat=chat).cancel()
+    assistant.reset(user["id"], project_id, chat)
     return {"ok": True}
 
 

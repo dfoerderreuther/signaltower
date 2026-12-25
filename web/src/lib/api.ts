@@ -9,6 +9,9 @@ export type OpenRouterOutput = "text" | "image" | "video";
 export const runsPerPrompt = (a: { mode: AgentMode }) => a.mode === "headless" || a.mode === "openrouter" || a.mode === "github";
 export const isGitHubAgent = (a: { mode: AgentMode }) => a.mode === "github" || a.mode === "github_terminal";
 
+/** The configuration assistant next to the board, or the document chat next to Docs. */
+export type ChatKind = "config" | "docs";
+
 /** A way to start a new project (e.g. from a GitHub repository); the assistant then sets it up. */
 export interface Kickstart {
   id: string;
@@ -421,11 +424,12 @@ async function uploadFile(project: string, path: string, file: Blob, overwrite =
 export const api = {
   uploadFile,
   me: () => request<{ fs_root: string; shell: string; providers: { claude: boolean; github: boolean; openrouter: boolean }; assistant_provider: AssistantProvider; openrouter_keys: string[] }>("GET", "/api/me"),
-  assistant: (project: string, after = 0) =>
-    request<{ entries: TranscriptEntry[]; seq: number; runtime: Agent["runtime"]; provider: AssistantProvider }>("GET", `/api/projects/${project}/assistant?after=${after}`),
-  assistantSend: (project: string, text: string) => request<{ ok: boolean }>("POST", `/api/projects/${project}/assistant`, { text }),
-  assistantCancel: (project: string) => request<{ ok: boolean }>("POST", `/api/projects/${project}/assistant/cancel`),
-  assistantReset: (project: string) => request<{ ok: boolean }>("POST", `/api/projects/${project}/assistant/reset`),
+  assistant: (project: string, after = 0, chat: ChatKind = "config") =>
+    request<{ entries: TranscriptEntry[]; seq: number; runtime: Agent["runtime"]; provider: AssistantProvider }>("GET", `/api/projects/${project}/assistant?after=${after}&chat=${chat}`),
+  assistantSend: (project: string, text: string, chat: ChatKind = "config", document = "") =>
+    request<{ ok: boolean }>("POST", `/api/projects/${project}/assistant?chat=${chat}`, { text, document }),
+  assistantCancel: (project: string, chat: ChatKind = "config") => request<{ ok: boolean }>("POST", `/api/projects/${project}/assistant/cancel?chat=${chat}`),
+  assistantReset: (project: string, chat: ChatKind = "config") => request<{ ok: boolean }>("POST", `/api/projects/${project}/assistant/reset?chat=${chat}`),
   previewTrigger: (data: { project_id: string; when: string; source_id: string | null; pattern: string; prompt: string }) =>
     request<{ prompt: string; file: string | null; needs_file: boolean }>("POST", "/api/triggers/preview", data),
   openRouterModels: (output: OpenRouterOutput) =>

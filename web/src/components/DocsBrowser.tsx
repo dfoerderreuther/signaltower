@@ -16,6 +16,7 @@ import {
 import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from "react-arborist";
 import { api, type FileEntry } from "../lib/api";
 import { isDocEntry, mdName } from "../lib/docs";
+import { useFilesChanged } from "../lib/filesChanged";
 import FileViewer from "./FileViewer";
 import ErrorBoundary from "./ErrorBoundary";
 import { SideHideButton, SideRail, useSideCollapsed } from "./SideHandle";
@@ -57,7 +58,7 @@ function find(nodes: DNode[], id: string): DNode | undefined {
 }
 
 /** Project Docs tab: folders and markdown files on the left, the open document on the right. */
-export default function DocsBrowser({ projectId }: { projectId: string }) {
+export default function DocsBrowser({ projectId, chat }: { projectId: string; chat?: (document: string | null) => React.ReactNode }) {
   const { message, modal } = App.useApp();
   const mobile = useMobile();
   // phones: the list starts hidden (own setting, apart from the desktop one) and hides again when a document opens
@@ -107,6 +108,12 @@ export default function DocsBrowser({ projectId }: { projectId: string }) {
       message.error((e as Error).message);
     }
   }
+
+  // the chat may have added or removed files: reload the folders already listed, parents first
+  useFilesChanged(async () => {
+    const loaded = (nodes: DNode[]): string[] => nodes.flatMap((n) => (n.dir && n.loaded ? [n.id, ...loaded(n.children ?? [])] : []));
+    for (const dir of ["", ...loaded(data)]) await load(dir);
+  });
 
   // README.md is created on first open, so make sure it exists before listing the root.
   useEffect(() => {
@@ -172,7 +179,7 @@ export default function DocsBrowser({ projectId }: { projectId: string }) {
   }
 
   return (
-    <>
+    <div className="docs-split">
       <div className="fb fb-inline">
         <div className="fb-columns" style={{ display: "flex" }}>
           <div className="fb-side" style={sideCollapsed ? { display: "none" } : undefined}>
@@ -254,6 +261,7 @@ export default function DocsBrowser({ projectId }: { projectId: string }) {
           </div>
         </div>
       </div>
+      {chat?.(open)}
 
       <Modal
         open={!!creating}
@@ -267,7 +275,7 @@ export default function DocsBrowser({ projectId }: { projectId: string }) {
         <Input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} onPressEnter={create}
           placeholder={creating?.dir ? "folder-name" : "notes.md"} style={{ fontFamily: "var(--mono, monospace)", marginTop: 6 }} />
       </Modal>
-    </>
+    </div>
   );
 }
 
