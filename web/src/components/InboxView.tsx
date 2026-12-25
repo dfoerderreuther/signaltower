@@ -183,7 +183,7 @@ export default function InboxView({ project, onChanged, onConfigure, onOpenNode 
         <div className="inbox-viewer">
           {selected ? (
             <ErrorBoundary key={selected}>
-              <FileViewer project={project.id} path={selected} onDirty={setDirty} />
+              <FileViewer project={project.id} path={selected} onDirty={setDirty} reportPending />
             </ErrorBoundary>
           ) : (
             <div className="fb-empty"><Typography.Text type="secondary">Select an item</Typography.Text></div>

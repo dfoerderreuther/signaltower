@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Checkbox, Empty, Flex, Input, Popconfirm, Select, Spin, Tooltip, Typography } from "antd";
-import { CloudUploadOutlined, FileOutlined, ReloadOutlined, UndoOutlined } from "@ant-design/icons";
+import { CloudUploadOutlined, FileOutlined, ReloadOutlined, SyncOutlined, UndoOutlined } from "@ant-design/icons";
 import { api, type GitChange, type GitStatus } from "../lib/api";
 import { relTime } from "../lib/format";
+import { showSyncResult } from "./SyncButton";
 
 const LETTER: Record<GitChange["status"], string> = {
   modified: "M",
@@ -23,7 +24,7 @@ interface PanelProps {
   onShow: (path: string | null) => void;
 }
 
-/** Left side of the Git tab: repository picker, HEAD, changed files, commit / revert / push. */
+/** Left side of the Git tab: repository picker, HEAD, changed files, commit / revert / push / sync. */
 export function GitPanel({ project, repo, onRepo, active, onShow, headExtra }: PanelProps & { headExtra?: React.ReactNode }) {
   const { message, modal } = App.useApp();
   const [repos, setRepos] = useState<string[] | null>(null);
@@ -97,7 +98,7 @@ function RepoPanel({ project, repo, active, onShow }: Omit<PanelProps, "onRepo">
   const [st, setSt] = useState<GitStatus | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState("");
-  const [busy, setBusy] = useState<"commit" | "revert" | "push" | null>(null);
+  const [busy, setBusy] = useState<"commit" | "revert" | "push" | "sync" | null>(null);
   const known = useRef(new Set<string>()); // paths in the previous status
 
   const apply = useCallback((s: GitStatus) => {
@@ -130,7 +131,7 @@ function RepoPanel({ project, repo, active, onShow }: Omit<PanelProps, "onRepo">
   const selected = selectable.filter((c) => checked.has(c.path)).map((c) => c.path);
   const allChecked = selected.length === selectable.length && selectable.length > 0;
 
-  async function run(kind: "commit" | "revert" | "push", fn: () => Promise<void>) {
+  async function run(kind: "commit" | "revert" | "push" | "sync", fn: () => Promise<void>) {
     setBusy(kind);
     try {
       await fn();
@@ -162,6 +163,20 @@ function RepoPanel({ project, repo, active, onShow }: Omit<PanelProps, "onRepo">
       modal.info({ title: "Pushed", width: 560, content: <pre className="git-output">{res.output || "Done."}</pre> });
     });
 
+  const sync = () =>
+    run("sync", async () => {
+      try {
+        const res = await api.gitSync(project, repo, msg, selected);
+        apply(res.status);
+        setMsg("");
+        onShow(null);
+        showSyncResult(modal, res);
+      } catch (e) {
+        await refresh(); // the commit may have gone through before pull or push failed
+        throw e;
+      }
+    });
+
   return (
     <div className="git-side">
       <div className="git-head">
@@ -191,6 +206,11 @@ function RepoPanel({ project, repo, active, onShow }: Omit<PanelProps, "onRepo">
           <Button size="small" icon={<CloudUploadOutlined />} loading={busy === "push"} disabled={!!busy || (!!st.upstream && !st.ahead)} onClick={push}>
             Push
           </Button>
+          <Tooltip title="Commit the selected files, pull and push">
+            <Button size="small" type="primary" icon={<SyncOutlined />} loading={busy === "sync"} disabled={!!busy} onClick={sync}>
+              Sync
+            </Button>
+          </Tooltip>
         </Flex>
       </div>
 

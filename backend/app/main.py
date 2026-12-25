@@ -202,6 +202,7 @@ class AgentCreate(NodeBase):
     notify_input: Literal["auto", "on", "off"] = "auto"
     greet: bool = False  # terminal Claude agent with an intro: it opens the conversation
     show_tab: bool = False  # Claude agent: own project tab next to Inbox
+    tab_name: str = Field(default="", max_length=40)  # label of that tab; empty = the node's name
     model: str | None = MODEL
     board_x: float | None = None
     board_y: float | None = None
@@ -225,6 +226,7 @@ class AgentUpdate(NodeBase):
     system: str | None = PROMPT
     greet: bool | None = None
     show_tab: bool | None = None
+    tab_name: str | None = Field(default=None, max_length=40)
     output_folder: str | None = Field(default=None, max_length=200)
     api_key: str | None = Field(default=None, max_length=60)
     aspect_ratio: str | None = Field(default=None, max_length=20)

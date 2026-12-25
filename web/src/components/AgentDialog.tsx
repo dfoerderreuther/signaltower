@@ -60,7 +60,7 @@ export default function AgentDialog({ agent, kind = "agent", projects, defaultPr
     keep_conversation: agent?.keep_conversation ?? true,
     model: agent?.model ?? null,
     notify_input: agent?.notify_input ?? "auto",
-    ...(!isShell && !isOpenRouter ? { system: agent?.system ?? "", greet: agent?.greet ?? false, show_tab: agent?.show_tab ?? false } : {}),
+    ...(!isShell && !isOpenRouter ? { system: agent?.system ?? "", greet: agent?.greet ?? false, show_tab: agent?.show_tab ?? false, tab_name: agent?.tab_name ?? "" } : {}),
     ...(isOpenRouter ? {
       output: agent?.output ?? "text",
       system: agent?.system ?? "",
@@ -457,7 +457,8 @@ export default function AgentDialog({ agent, kind = "agent", projects, defaultPr
 
 </>);
   const tabPart = (
-    <Flex align="center" gap={12} style={{ marginBottom: 20 }}>
+    <div style={{ marginBottom: 20 }}>
+    <Flex align="center" gap={12}>
       <Switch size="small" checked={!!form.show_tab} onChange={(v) => set("show_tab", v)} />
       <span>
         Show as a tab next to Inbox
@@ -466,6 +467,18 @@ export default function AgentDialog({ agent, kind = "agent", projects, defaultPr
         </Typography.Text>
       </span>
     </Flex>
+    {form.show_tab && (
+      <Input
+        value={form.tab_name ?? ""}
+        onChange={(e) => set("tab_name", e.target.value)}
+        maxLength={40}
+        aria-label="Tab name"
+        prefix={<Typography.Text type="secondary">Tab name</Typography.Text>}
+        placeholder={form.name || "Agent name"}
+        style={{ marginTop: 8 }}
+      />
+    )}
+    </div>
   );
   const errorPart = error && <Alert type="error" showIcon title={error} style={{ marginTop: 16 }} />;
   // Claude agents: three tabs in a wide dialog; shells and OpenRouter agents: one page

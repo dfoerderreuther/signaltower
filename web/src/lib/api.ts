@@ -90,6 +90,8 @@ export interface Agent {
   greet?: boolean;
   /** Claude agent: its own project tab next to Inbox (an input point, e.g. a change-request interviewer). */
   show_tab?: boolean;
+  /** Label of that tab; empty = the agent's name. */
+  tab_name?: string;
   output_folder?: string;
   api_key?: string | null;
   aspect_ratio?: string | null;
@@ -335,7 +337,7 @@ export type AgentInput = Pick<
   Agent,
   "name" | "color" | "home_dir" | "command" | "shutdown_command" | "open_url" | "autostart" | "prompt" | "run" | "project_id"
   | "mode" | "permission_mode" | "allowed_tools" | "keep_conversation" | "model" | "notify_input"
-  | "output" | "system" | "greet" | "show_tab" | "output_folder" | "api_key" | "aspect_ratio" | "resolution" | "duration"
+  | "output" | "system" | "greet" | "show_tab" | "tab_name" | "output_folder" | "api_key" | "aspect_ratio" | "resolution" | "duration"
 > & { create_home?: boolean; board_x?: number; board_y?: number };
 
 export interface Project {
@@ -457,7 +459,8 @@ export const api = {
     request<RepositoryInfo>("POST", `/api/projects/${project}/git/exclude`, { repo, untrack }),
   gitDismiss: (project: string, repo: string) =>
     request<RepositoryInfo>("POST", `/api/projects/${project}/git/dismiss`, { repo }),
-  gitStatus: (project: string, repo: string) => request<GitStatus>("GET", `/api/projects/${project}/git/status?repo=${encodeURIComponent(repo)}`),
+  gitStatus: (project: string, repo: string, fetch = false) =>
+    request<GitStatus>("GET", `/api/projects/${project}/git/status?repo=${encodeURIComponent(repo)}${fetch ? "&fetch=true" : ""}`),
   gitDiff: (project: string, repo: string, path: string) =>
     request<{ path: string; diff: string; truncated: boolean }>(
       "GET",
@@ -468,6 +471,8 @@ export const api = {
   gitRevert: (project: string, repo: string, paths: string[]) => request<GitStatus>("POST", `/api/projects/${project}/git/revert`, { repo, paths }),
   gitPush: (project: string, repo: string) =>
     request<{ output: string; status: GitStatus }>("POST", `/api/projects/${project}/git/push?repo=${encodeURIComponent(repo)}`),
+  gitSync: (project: string, repo: string, message: string, paths: string[]) =>
+    request<{ output: string; conflicts: string[]; status: GitStatus }>("POST", `/api/projects/${project}/git/sync`, { repo, message, paths }),
   rawUrl: (project: string, path: string, download = false) =>
     `/api/projects/${project}/raw?path=${encodeURIComponent(path)}${download ? "&download=true" : ""}`,
   settings: () => request<Settings>("GET", "/api/settings"),

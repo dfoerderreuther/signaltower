@@ -130,7 +130,7 @@ def _node_out(n: dict, project_folder: str | None = None) -> dict:
                 "open_url": n.get("open_url") or ""}
     else:
         out |= {"model": n.get("model"), "command": n.get("command"), "system": n.get("system") or "", "greet": n.get("greet", False),
-                "show_tab": n.get("show_tab", False)}
+                "show_tab": n.get("show_tab", False), "tab_name": n.get("tab_name") or ""}
         if n["mode"] in ("headless", "github", "github_terminal"):
             out |= {"permission_mode": n.get("permission_mode"), "allowed_tools": n.get("allowed_tools")}
     if n["mode"] in ("terminal", "github_terminal", "shell"):
@@ -306,6 +306,7 @@ async def create_node(
     allowed_tools: str | None = None,
     greet: bool | None = None,
     show_tab: bool | None = None,
+    tab_name: str | None = None,
     workdir: str | None = None,
     color: str | None = None,
     group: str | None = None,
@@ -322,7 +323,7 @@ async def create_node(
     the result is and where it goes (e.g. a file in ./inbox/open). greet: a terminal agent opens the
     conversation itself when its session starts (with an intro: greets and asks; without: prompt.md is the
     first message). show_tab: an agent people talk to (e.g. a change-request interviewer) gets its own
-    project tab next to Inbox. model: Claude alias (opus, sonnet, haiku) or
+    project tab next to Inbox; tab_name: optional shorter label for that tab (default: the name). model: Claude alias (opus, sonnet, haiku) or
     a Copilot model id (empty uses its configured default), or an OpenRouter model id (see list_openrouter_models).
     GitHub permissions: acceptEdits allows file writes, auto uses assisted approval, dontAsk allows only
     read-only and listed tools, plan uses plan mode, bypassPermissions allows all. allowed_tools: one
@@ -346,7 +347,7 @@ async def create_node(
         "shutdown_command": shutdown_command, "autostart": autostart, "open_url": open_url,
         "output": output, "output_folder": output_folder, "aspect_ratio": aspect_ratio, "resolution": resolution,
         "duration": duration, "permission_mode": permission_mode, "allowed_tools": allowed_tools, "color": color,
-        "greet": greet, "show_tab": show_tab, "board_x": x, "board_y": y,
+        "greet": greet, "show_tab": show_tab, "tab_name": tab_name, "board_x": x, "board_y": y,
     }) | _mode_fields(type)
     if command is not None:
         body["command"] = command
@@ -383,6 +384,7 @@ async def update_node(
     allowed_tools: str | None = None,
     greet: bool | None = None,
     show_tab: bool | None = None,
+    tab_name: str | None = None,
     color: str | None = None,
     x: float | None = None,
     y: float | None = None,
@@ -398,7 +400,7 @@ async def update_node(
         "name": name, "prompt": prompt, "system": system, "model": model, "command": command, "output": output,
         "shutdown_command": shutdown_command, "autostart": autostart, "open_url": open_url,
         "output_folder": output_folder, "aspect_ratio": aspect_ratio, "resolution": resolution, "duration": duration,
-        "permission_mode": permission_mode, "allowed_tools": allowed_tools, "greet": greet, "show_tab": show_tab, "color": color,
+        "permission_mode": permission_mode, "allowed_tools": allowed_tools, "greet": greet, "show_tab": show_tab, "tab_name": tab_name, "color": color,
         "board_x": x, "board_y": y,
     })
     if not body:

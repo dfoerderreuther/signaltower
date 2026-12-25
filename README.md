@@ -136,7 +136,10 @@ Markdown files on the left and opens the selected document in the Markdown edito
 It opens `README.md` first and creates it if it is missing; you can create Markdown files and
 folders there and delete Markdown files. The ☆ next to a Markdown file makes it a favorite;
 favorites are listed above the files and saved in `.agentsproject/docs.yaml`. `README.md` is a
-favorite until you remove it. Conversation state
+favorite until you remove it. Markdown files save automatically about a second after you stop
+typing, in Docs, Files and Inbox; the **Autosave** switch above the editor turns this off (on by
+default, remembered in the browser). If the file changed or disappeared on disk meanwhile, you are
+asked before anything is overwritten. Conversation state
 and node runtime folders are excluded. **Initialize Signal Tower repository** in the Git tab creates
 Git only after confirmation; it does not configure a remote.
 
@@ -160,6 +163,12 @@ The Git picker provides separate status and commit controls for every discovered
 Worktrees with a `.git` file are supported. Intentional submodules keep their parent-managed
 commit references and receive no exclusion prompt. Discovery scans up to 5000 folders, skipping
 dependency/build folders and symlinks; Files can open a validated repository beyond that limit.
+
+**Sync** commits the selected files (with the typed message, or "Sync N files"), pulls with a
+merge and pushes. The **Sync** button in the project header, next to Pause, does the same for all
+changes in the project folder's repository (not nested repositories). On a conflict it lists the files and leaves the merge open: resolve the
+markers in the files and press **Sync** again. Binary and modify/delete conflicts have no
+markers, so the next Sync takes the file as it is in the folder.
 
 ## How it works
 

@@ -217,7 +217,9 @@ async def write_file(project_id: str, body: WriteIn):
     root, p = _resolve(project_id, body.path, must_exist=False)
     if p.is_dir():
         raise HTTPException(400, "Is a folder")
-    if body.mtime is not None and p.exists() and abs(p.stat().st_mtime - body.mtime) > 1e-3:
+    if body.mtime is not None and not p.exists():
+        raise HTTPException(410, "The file was deleted or moved")  # don't bring it back unasked
+    if body.mtime is not None and abs(p.stat().st_mtime - body.mtime) > 1e-3:
         raise HTTPException(409, "The file changed on disk since you opened it")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(body.text, encoding="utf-8")

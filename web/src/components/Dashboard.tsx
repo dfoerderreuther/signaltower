@@ -49,6 +49,7 @@ import ProjectHistory from "./ProjectHistory";
 import type { TriggerInput } from "../lib/api";
 import ProjectDialog from "./ProjectDialog";
 import UsageWidget from "./UsageWidget";
+import SyncButton from "./SyncButton";
 
 interface Props {
   user: SessionUser;
@@ -510,6 +511,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                     )}
                   </div>
                   {!collab && <Flex gap={8} wrap={!mobile} style={mobile ? { flex: "none" } : undefined}>
+                    {current && <SyncButton key={current.id} projectId={current.id} tab={tab} compact={mobile} />}
                     {current && (current.paused ? (
                       <Tooltip title="Restore schedules and triggers; start nodes with Start automatically enabled">
                         <Button icon={<PlayCircleOutlined style={{ color: C.idle }} />} aria-label="Resume" onClick={() => setPaused(current, false)}>{mobile ? null : "Resume"}</Button>
@@ -544,7 +546,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                         key: `agent-${a.id}`,
                         label: (
                           <span className="agent-tab-label">
-                            <CommentOutlined style={{ color: a.color }} /> {a.name}
+                            <CommentOutlined style={{ color: a.color }} /> {a.tab_name || a.name}
                             {a.runtime.status === "busy" && <span className="agent-tab-dot" style={{ background: a.color }} />}
                           </span>
                         ),

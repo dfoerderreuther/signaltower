@@ -1,4 +1,4 @@
-"""Minimal git for a project folder: status, diff, commit, revert, push.
+"""Minimal git for a project folder: status, diff, commit, revert, push, sync.
 
 Everything else (branches, rebases, history) is left to a terminal. Paths are relative to
 the project folder, which may be a sub-folder of the repository; only changes inside it
@@ -147,11 +147,16 @@ async def _changes(root: Path, prefix: str) -> list[dict]:
 
 
 @router.get("/status")
-async def status(project_id: str, repo: str = ""):
+async def status(project_id: str, repo: str = "", fetch: bool = False):
     info = await _repo(project_id, repo)
     if not info:
         return {"repo": False}
     root, prefix = info
+    if fetch:  # so "behind" reflects the remote now; offline just keeps the last known state
+        try:
+            await _git(root, "fetch", "-q", check=False, timeout=30)
+        except HTTPException:
+            pass
     _, branch, _ = await _git(root, "rev-parse", "--abbrev-ref", "HEAD", check=False)
     code, head, _ = await _git(root, "log", "-1", "--format=%H%x00%h%x00%s%x00%an%x00%ct", check=False)
     head_info = None
@@ -239,7 +244,7 @@ async def commit(project_id: str, body: CommitIn):
     else:
         await _git(root, "add", "-A", "--", *paths)
         await _git(root, "commit", "-q", "-m", body.message.strip(), "--", *paths)
-    return await status(project_id, body.repo)
+    return await status(project_id, body.repo, fetch=False)
 
 
 class PathsIn(BaseModel):
@@ -264,7 +269,7 @@ async def revert(project_id: str, body: PathsIn):
             await _git(root, "restore", "--source=HEAD", "--staged", "--worktree", "--", c["orig"])
         elif c["status"] not in ("untracked", "added", "renamed"):
             await _git(root, "restore", "--source=HEAD", "--staged", "--worktree", "--", c["path"])
-    return await status(project_id, body.repo)
+    return await status(project_id, body.repo, fetch=False)
 
 
 @router.post("/push")
@@ -276,4 +281,65 @@ async def push(project_id: str, repo: str = ""):
     has_upstream = (await _git(root, "rev-parse", "--abbrev-ref", "@{upstream}", check=False))[0] == 0
     args = ["push"] if has_upstream else ["push", "-u", "origin", "HEAD"]
     _, out, err = await _git(root, *args, timeout=120)
-    return {"output": (out + err).strip(), "status": await status(project_id, repo)}
+    return {"output": (out + err).strip(), "status": await status(project_id, repo, fetch=False)}
+
+
+class SyncIn(BaseModel):
+    repo: str = ""
+    message: str = Field(default="", max_length=10000)
+    paths: list[str] = []
+
+
+async def _unmerged(top: Path) -> list[str]:
+    _, out, _ = await _git(top, "diff", "--name-only", "--diff-filter=U", "-z")
+    return [p for p in out.split("\0") if p]
+
+
+def _has_markers(f: Path) -> bool:
+    if not f.is_file() or f.is_symlink():
+        return False
+    with f.open("rb") as lines:
+        return any(line.startswith((b"<<<<<<< ", b">>>>>>> ")) for line in lines)
+
+
+async def _finish_merge(top: Path) -> None:
+    """Commit a merge left open by an earlier sync, once its files have been resolved."""
+    if (await _git(top, "rev-parse", "--verify", "-q", "MERGE_HEAD", check=False))[0] != 0:
+        return
+    unmerged = await _unmerged(top)
+    marked = [p for p in unmerged if _has_markers(top / p)]
+    if marked:
+        raise HTTPException(409, f"Resolve the conflict markers first: {', '.join(marked)}")
+    if unmerged:
+        await _git(top, "add", "-A", "--", *unmerged)
+    await _git(top, "commit", "-q", "--no-edit")
+
+
+@router.post("/sync")
+async def sync(project_id: str, body: SyncIn):
+    """Commit the selected files, merge the upstream branch and push.
+
+    A conflicting merge stays open with markers in the files; the next sync commits it."""
+    info = await _repo(project_id, body.repo)
+    if not info:
+        raise HTTPException(400, "Not a git repository")
+    root, prefix = info
+    _, out, _ = await _git(root, "rev-parse", "--show-toplevel")
+    top = Path(out.rstrip("\n")).resolve()
+    await _finish_merge(top)
+    changed = {c["path"] for c in await _changes(root, prefix)}
+    paths = [p for p in body.paths if p in changed]  # finishing a merge may have committed some
+    if paths:
+        message = body.message.strip() or f"Sync {len(paths)} file{'' if len(paths) == 1 else 's'}"
+        await commit(project_id, CommitIn(repo=body.repo, message=message, paths=paths))
+    output = ""
+    if (await _git(root, "rev-parse", "--abbrev-ref", "@{upstream}", check=False))[0] == 0:
+        code, out, err = await _git(root, "pull", "--no-rebase", "--ff", "--no-edit", check=False, timeout=120)
+        output = (out + err).strip()
+        if code != 0:
+            conflicts = await _unmerged(top)
+            if not conflicts:
+                raise HTTPException(400, output or "git pull failed")
+            return {"output": output, "conflicts": conflicts, "status": await status(project_id, body.repo, fetch=False)}
+    pushed = await push(project_id, body.repo)
+    return {"output": f"{output}\n{pushed['output']}".strip(), "conflicts": [], "status": pushed["status"]}
