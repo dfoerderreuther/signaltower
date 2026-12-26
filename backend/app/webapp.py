@@ -17,6 +17,8 @@ import logging
 import socket
 from pathlib import Path
 
+import httpx
+
 from . import assistant, providers, repositories, store
 from .config import HTTPS, REMOTE_HOSTS
 from .files import _read_favorites, _write_favorites
@@ -496,15 +498,20 @@ async def _set_up(project_id: str, user_id: str, provider: str, web: int, worker
             what = f"project/{', project/'.join(missing)} missing" if missing else result
             say("error", f"The apps were not set up ({what}). Ask me to apply the Web App template again.")
             return
-        await finish(project, web, worker)
-        say("info", f"Ready: web on http://localhost:{web}, worker on http://localhost:{worker}. Open the Inbox for your first change.")
+        say("info", "Almost there: starting the web app and the worker. Wait with opening them until I say they answer.")
+        if await finish(project, web, worker):
+            say("info", f"Ready: your web app answers at {_app_url(web)}. Open the Inbox for your first change.")
+        else:
+            say("info", "The apps are set up, but they don't answer yet. Look at the terminals of the web and worker "
+                        "nodes (start them if they are stopped), then reload the page.")
     except Exception as e:  # noqa: BLE001 - background: tell the user in the chat
         log.exception("web app template for %s failed", project_id)
         say("error", f"The template could not be finished: {e}")
 
 
-async def finish(project: dict, web: int, worker: int) -> None:
-    """After the apps exist: scripts, the two git repositories, start the servers."""
+async def finish(project: dict, web: int, worker: int) -> bool:
+    """After the apps exist: scripts, the two git repositories, start the servers. True once the web
+    app answers with the worker's message."""
     from . import main
 
     folder = Path(project["folder"])
@@ -527,24 +534,28 @@ async def finish(project: dict, web: int, worker: int) -> None:
     if own_repo:
         await _commit_new(folder)
 
+    ready = False
     if not store.project_paused({"project_id": project["id"]}):
         main._start_automatic(project["id"])
-        await _listening(web, worker)
+        # through the web server's proxy: both run and can talk to each other
+        ready = await _answers(f"{_app_url(web)}api/hello")
     await _first_item(folder, web, own_repo)
+    return ready
 
 
-async def _listening(*ports: int) -> None:
-    """Wait until the servers answer, at most START_WAIT seconds (their terminals show why not)."""
+async def _answers(url: str) -> bool:
+    """Wait for a successful reply, at most START_WAIT seconds (the terminals show why there is none)."""
     deadline = asyncio.get_running_loop().time() + START_WAIT
-    for port in ports:
+    # verify=False: our own server on this machine, its certificate is not issued for "localhost"
+    async with httpx.AsyncClient(verify=False, trust_env=False, timeout=5) as client:
         while asyncio.get_running_loop().time() < deadline:
             try:
-                _, writer = await asyncio.open_connection("localhost", port)
-            except OSError:
-                await asyncio.sleep(0.5)
-                continue
-            writer.close()
-            break
+                if (await client.get(url)).is_success:
+                    return True
+            except httpx.HTTPError:
+                pass
+            await asyncio.sleep(0.5)
+    return False
 
 
 def _app_url(port: int) -> str:
