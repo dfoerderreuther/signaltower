@@ -431,6 +431,8 @@ Shell node tools expose `shutdown_command`, `autostart` and `open_url` for readi
 A shell's *Open URL* on `localhost` opens under the host name you reach Signal Tower with. When
 `PUBLIC_HOST` or `EXTRA_HOSTS` name the machine, shell nodes also get `SIGNALTOWER_BIND_HOST=0.0.0.0`
 (for a server's `--host`) and Vite's list of allowed hosts, so dev servers can be opened from other devices.
+With `HTTPS_CERT` / `HTTPS_KEY` they also get `SIGNALTOWER_HTTPS_CERT` / `_KEY`: the same certificate
+works on every port of the host, and the Web App template's servers use it.
 
 `stop_node` runs the configured shutdown command before terminating remaining managed processes.
 `get_project` shows `shutdown_timeout`; `update_project` changes it in seconds.

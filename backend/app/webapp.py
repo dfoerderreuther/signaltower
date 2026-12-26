@@ -18,6 +18,7 @@ import socket
 from pathlib import Path
 
 from . import assistant, providers, repositories, store
+from .config import HTTPS, REMOTE_HOSTS
 from .files import _read_favorites, _write_favorites
 
 log = logging.getLogger("signaltower.webapp")
@@ -264,8 +265,12 @@ Then:
 - worker: `GET /api/hello` returns JSON `{{"message": "Hello from the worker"}}`, with a test. `npm test`
   runs the tests once. It must run locally without a Cloudflare account.
 - web: replace the demo page with a small one: a "Hello World" heading and the message fetched from
-  `/api/hello`. In the Vite config proxy `/api` to `http://localhost:{worker}`. Add vitest with Testing
-  Library, one test for the page, and `"test": "vitest run"`.
+  `/api/hello`. In the Vite config proxy `/api` to the worker on port {worker} (see below). Add vitest with
+  Testing Library, one test for the page, and `"test": "vitest run"`.
+- https, in the Vite config of both apps: when the environment variables SIGNALTOWER_HTTPS_CERT and
+  SIGNALTOWER_HTTPS_KEY are set (paths to a certificate and key), serve with them (`server.https`, read
+  the files), else plain http. The web app's proxy then targets `https://localhost:{worker}` with
+  `secure: false`, else `http://localhost:{worker}`. Don't copy the certificate into the project.
 - In both: `npm install`, then run `npm test` and fix what fails. `npm run dev -- --port N` must start
   each app (ports: web {web}, worker {worker}). If you start a server to check it, stop it again.
 
@@ -338,7 +343,8 @@ async def _board(project: dict, web: int, worker: int) -> None:
         return {"mode": "shell", "run": run, "command": command, **more}
 
     # App
-    app = [await node(name, f"project/{name}", color="#4dd8ff", open_url=f"http://localhost:{port}",
+    scheme = "https" if HTTPS and REMOTE_HOSTS else "http"  # the servers then use the console's certificate
+    app = [await node(name, f"project/{name}", color="#4dd8ff", open_url=f"{scheme}://localhost:{port}",
                       **shell("./run.sh", "service"))
            for name, port in (("web", web), ("worker", worker))]
 

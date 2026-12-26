@@ -18,7 +18,7 @@ import pyte
 from ptyprocess import PtyProcess
 
 from . import processes, providers, store, telemetry
-from .config import REMOTE_HOSTS, SCROLLBACK_BYTES
+from .config import HTTPS, HTTPS_CERT, HTTPS_KEY, REMOTE_HOSTS, SCROLLBACK_BYTES
 
 BUSY_WINDOW = 2.5  # seconds of recent output that count as "busy"
 ECHO_WINDOW = 1.0  # output this soon after input/resize is treated as echo/redraw
@@ -307,10 +307,14 @@ QUIET_RC = {"DISABLE_AUTO_UPDATE": "true", "DISABLE_UPDATE_PROMPT": "true"}
 
 def remote_env() -> dict[str, str]:
     """For shell nodes, when the console is used from other devices: servers should be reachable
-    there too. SIGNALTOWER_BIND_HOST is for start scripts, the other one Vite reads by itself."""
+    there too. SIGNALTOWER_BIND_HOST is for start scripts, the Vite one Vite reads by itself. With
+    https, a server can use the console's own certificate (it covers these names, on any port)."""
     if not REMOTE_HOSTS:
         return {}
-    return {"SIGNALTOWER_BIND_HOST": "0.0.0.0", "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS": ",".join(REMOTE_HOSTS)}
+    env = {"SIGNALTOWER_BIND_HOST": "0.0.0.0", "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS": ",".join(REMOTE_HOSTS)}
+    if HTTPS:
+        env |= {"SIGNALTOWER_HTTPS_CERT": HTTPS_CERT, "SIGNALTOWER_HTTPS_KEY": HTTPS_KEY}
+    return env
 
 
 def clean_env() -> dict[str, str]:

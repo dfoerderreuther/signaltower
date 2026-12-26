@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import providers, store
 from .auth import mcp_token
-from .config import API_PORT, PUBLIC_URL, REMOTE_HOSTS, ROOT
+from .config import API_PORT, HTTPS, PUBLIC_URL, REMOTE_HOSTS, ROOT
 from .headless import headless
 
 MCP_CONFIG = ROOT / "backend" / ".runtime" / "mcp.json"
@@ -58,7 +58,8 @@ understand it. You cannot edit files or run commands yourself: nodes do the work
   this console under. Any other address is kept as written, so use whatever domain the user wants.
   To be reachable from other devices the server itself must listen for them: when the console has
   host names of its own, shell nodes get SIGNALTOWER_BIND_HOST for a --host option, and Vite already
-  allows those names.
+  allows those names. If SIGNALTOWER_HTTPS_CERT and SIGNALTOWER_HTTPS_KEY are set for shell nodes, a
+  server should serve https with them (browsers expect it on this host); its open_url is then https.
 - {hosts}
 - Groups are frames on the board. When nodes and their triggers clearly belong together and stand apart
   from the rest (a flow of its own, e.g. "Review" next to "Deploy"), put them in a group: create_group with
@@ -116,7 +117,8 @@ def host_info() -> str:
     """Where the console is reached, for the assistant: information, not a rule."""
     if not REMOTE_HOSTS:
         return "This console is reached on this machine only (localhost)."
-    return (f"This console is reached at {PUBLIC_URL}; this machine's names: {', '.join(REMOTE_HOSTS)}. "
+    cert = " Shell nodes get its certificate in SIGNALTOWER_HTTPS_CERT / SIGNALTOWER_HTTPS_KEY." if HTTPS else ""
+    return (f"This console is reached at {PUBLIC_URL}; this machine's names: {', '.join(REMOTE_HOSTS)}.{cert} "
             "When the user means this machine from another device, these are the names to use.")
 
 
