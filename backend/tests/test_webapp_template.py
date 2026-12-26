@@ -47,7 +47,6 @@ class WebAppTemplateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(items["Intake Agent"]["tab_name"], "Intake")
         self.assertEqual(items["Monday morning"]["cron"], "0 8 * * 1")
         self.assertIn("/api", self.sent[0][1])
-        self.assertTrue(self.sent[0][2]["full"])
         for path in ("Improvements.md", "README.md", "project/README.md", "project/test.sh", "project/web/run.sh", ".git", "project/.git"):
             self.assertTrue((folder / path).exists(), path)
         self.assertIn("/project/", (folder / ".gitignore").read_text())

@@ -323,8 +323,7 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
             {kick && (
               <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 12, marginBottom: 0 }}>
                 {kick.template ? (
-                  <>The board is there at once. The assistant then creates both apps with the current scaffolders (it runs commands
-                    without asking, this once) and starts them. Takes a few minutes and needs the claude login.</>
+                  <>The board is there at once. The assistant then creates both apps with the current scaffolders and starts them. Takes a few minutes and needs the claude login.</>
                 ) : (
                   <>After creating, the project opens with the assistant at work: it analyses the code and creates nodes and triggers,
                     but runs nothing. Needs the claude login.</>

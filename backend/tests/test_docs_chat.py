@@ -15,6 +15,8 @@ class DocsChatTests(unittest.TestCase):
         self.assertNotIn("--allowedTools", argv)
         self.assertFalse([a for a in argv if a.startswith("--tools")])
 
-    def test_configuration_assistant_stays_restricted(self):
+    def test_configuration_assistant_has_full_access_too(self):
         agent = assistant.agent_for("u1", self.project, "claude")
-        self.assertEqual((agent["permission_mode"], agent["allowed_tools"]), ("dontAsk", assistant.ALLOWED_TOOLS))
+        argv = build_argv(agent | {"id": ""}, None, "session")
+        self.assertEqual(argv[argv.index("--permission-mode") + 1], "bypassPermissions")
+        self.assertNotIn("--allowedTools", argv)

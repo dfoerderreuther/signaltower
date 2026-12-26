@@ -34,8 +34,8 @@ const DOC_SUGGESTIONS = [
   "Does this match the rest of the project?",
 ];
 
-/** Chat with the selected CLI about the project: limited to the configuration next to the board,
- * with full access and about the open file next to Docs and Files. */
+/** Chat with the selected CLI about the project, with full access: about its configuration next to
+ * the board, about the open file next to Docs and Files. */
 export default function AssistantPanel({ project, available, provider, onChanged, chat = "config", document, onBusy, empty }: Props) {
   const docs = chat === "docs";
   const title = docs ? "Chat" : "Assistant";
@@ -174,7 +174,7 @@ export default function AssistantPanel({ project, available, provider, onChanged
               ) : (
                 <>
                   Ask {providerName} about <b>{project.name}</b> or have it set things up: nodes, triggers, schedules, prompts.
-                  Changes appear on the board right away. It can read the project's files but not edit them or run commands.
+                  Changes appear on the board right away. It has full access: it can edit files and run commands without asking first.
                 </>
               )}
             </Typography.Paragraph>

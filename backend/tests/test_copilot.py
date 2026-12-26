@@ -160,10 +160,9 @@ class CopilotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(github["mode"], "github")
         argv = shlex.split(github["command"])
         self.assertIn("--additional-mcp-config", argv)
-        self.assertIn("--available-tools", argv)
-        self.assertIn("agents", argv)
-        self.assertIn("shell", argv)
-        self.assertIn("write", argv)
+        self.assertNotIn("--available-tools", argv)  # full access
+        self.assertNotIn("--deny-tool", argv)
+        self.assertEqual(github["permission_mode"], "bypassPermissions")
         store.set_session(github["id"], "github-conversation", "copilot_session", project_id=self.project["id"])
         self.assertIsInstance(assistant.runner("test", self.project["id"]), CopilotRunner)
         assistant.reset("test", self.project["id"])

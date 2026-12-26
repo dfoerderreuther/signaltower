@@ -1,12 +1,12 @@
 """Configuration assistant: the chat panel next to a project's board.
 
-Each message runs the selected CLI in the project folder with only the agents MCP server
-(app/mcp_server.py) and read-only file tools, so it can read the project and create, change
-and run nodes and triggers through the validated API, but not edit files or run commands.
+Each message runs the selected CLI in the project folder with full access: every tool of the CLI,
+without permission prompts (nobody is there to answer them), plus the agents MCP server
+(app/mcp_server.py) to change nodes and triggers through the validated API.
 One conversation per user, project and provider; it continues until reset.
 
-The chat next to Docs and Files (chat="docs") has full access instead: every tool of the CLI, without
-permission prompts, plus the agents MCP server. Each message says which file is open.
+The chat next to Docs and Files (chat="docs") is the same with its own conversation and prompt; each
+message says which file is open.
 """
 
 import asyncio
@@ -22,7 +22,6 @@ from .config import API_PORT, HTTPS, PUBLIC_URL, REMOTE_HOSTS, ROOT
 from .headless import headless
 
 MCP_CONFIG = ROOT / "backend" / ".runtime" / "mcp.json"
-ALLOWED_TOOLS = "mcp__agents Read Glob Grep"
 
 SYSTEM = """You are the configuration assistant of the "Signal Tower" console, shown in a panel next to the board of
 the project "{name}" (id {id}, folder {folder}). The user builds automations here: nodes (Claude agents, GitHub Copilot agents,
@@ -30,8 +29,10 @@ OpenRouter agents for text/image/video, shell jobs and services) and triggers (a
 schedule, when files change, when an inbox item arrives) that prompt or start other nodes. A "To inbox" node
 (create_to_inbox) puts a node's documents into the inbox for a person to review, as an item type with its own actions.
 
-Use the agents MCP tools to look at and change this project; you may read files in the project folder to
-understand it. You cannot edit files or run commands yourself: nodes do the work.
+You have full access: read, edit and create files, run commands, and use the agents MCP tools to look at
+and change this project. Change nodes and triggers only with those tools, never by editing
+.agentsproject yourself. Do what the user asks directly; recurring work belongs in nodes. Stop only
+programs you started yourself, and ask before anything that can't be undone.
 - Look before you change: get_project first. Refer to nodes by name.
 - Give every node what it needs for its job; never bend the structure around a badly set up node.
   A node works in its workdir: whatever it reads or writes (inbox, documents, code) must be inside it. The
@@ -84,11 +85,6 @@ have full access: read, edit and create files and run commands. Change things wh
 they are only discussing. Answer briefly, in the user's language, and say which files you changed."""
 
 
-TEMPLATE_SYSTEM = """You are setting up the project "{name}" (folder {folder}) of the "Signal Tower" console from a
-template, shown in the panel next to its board. For this task you can edit files and run commands. Do
-exactly what the message asks, inside the project folder."""
-
-
 # project id -> (user id, provider) of the configuration assistant run that is going on
 active: dict[str, tuple[str, str]] = {}
 
@@ -122,37 +118,25 @@ def host_info() -> str:
             "When the user means this machine from another device, these are the names to use.")
 
 
-def agent_for(user_id: str, project: dict, provider: str | None = None, chat: str = "config", full: bool = False) -> dict:
+def agent_for(user_id: str, project: dict, provider: str | None = None, chat: str = "config") -> dict:
     """A pseudo agent for the headless runner."""
     provider = provider or providers.settings()["assistant_provider"]
     rid = runner_id(user_id, project["id"], provider, chat)
     state = store.session_state(project, rid)
-    system = SYSTEM.format(name=project["name"], id=project["id"], folder=project["folder"], hosts=host_info())
-    command = shlex.join(["claude", "--mcp-config", str(MCP_CONFIG), "--strict-mcp-config", "--append-system-prompt", system])
-    if provider == "github":
-        command = shlex.join([
-            "copilot", "--additional-mcp-config", "@" + str(MCP_CONFIG), "--disable-builtin-mcps",
-            "--no-custom-instructions", "--deny-tool", "shell", "--deny-tool", "write",
-            "--available-tools", "view", "glob", "grep", "agents",
-        ])
-    allowed = "agents" if provider == "github" else ALLOWED_TOOLS
-    permission_mode = "dontAsk"
     if chat == "docs":
         system = DOCS_SYSTEM.format(name=project["name"], id=project["id"], folder=project["folder"])
+    else:
+        system = SYSTEM.format(name=project["name"], id=project["id"], folder=project["folder"], hosts=host_info())
+    if provider == "github":
+        command = shlex.join(["copilot", "--additional-mcp-config", "@" + str(MCP_CONFIG)])
+    else:
         command = shlex.join(["claude", "--mcp-config", str(MCP_CONFIG), "--strict-mcp-config", "--append-system-prompt", system])
-        if provider == "github":
-            command = shlex.join(["copilot", "--additional-mcp-config", "@" + str(MCP_CONFIG)])
-        allowed, permission_mode = "", "bypassPermissions"
-    elif full:  # a template sets up files: the same conversation, with more rights for this one run
-        system = TEMPLATE_SYSTEM.format(name=project["name"], folder=project["folder"])
-        command = "copilot" if provider == "github" else shlex.join(["claude", "--append-system-prompt", system])
-        allowed, permission_mode = "", "auto"
     return {
         "id": rid, "name": "assistant", "assistant": True, "project_id": project["id"],
         "mode": "github" if provider == "github" else "headless",
         "home_dir": project["folder"], "workdir": ".", "command": command, "model": None,
         "system": system if provider == "github" else "",
-        "permission_mode": permission_mode, "allowed_tools": allowed, "keep_conversation": True,
+        "permission_mode": "bypassPermissions", "allowed_tools": "", "keep_conversation": True,
         "claude_session": state.get("claude_session"),
         "copilot_session": state.get("copilot_session"),
     }
@@ -167,7 +151,7 @@ _locks: dict[str, asyncio.Lock] = {}
 
 
 async def send(user_id: str, project_id: str, text: str, shown: str | None = None, provider: str | None = None,
-               chat: str = "config", document: str = "", full: bool = False) -> str:
+               chat: str = "config", document: str = "") -> str:
     """One message; messages sent while a run is going wait for it (one conversation)."""
     provider = provider or providers.settings()["assistant_provider"]
     lock = _locks.setdefault(runner_id(user_id, project_id, provider, chat), asyncio.Lock())
@@ -175,12 +159,12 @@ async def send(user_id: str, project_id: str, text: str, shown: str | None = Non
         project = store.get_project(project_id)
         if not project:
             return "failed: project not found"
-        source = ("template" if full else "kick start") if shown else "you"
+        source = "kick start" if shown else "you"
         if chat == "docs":
             # the chat shows what was typed; the CLI also learns which document is open
             where = f"Open document: {json.dumps(document)}" if document else "No document is open."
             text, shown = f"[{where}]\n\n{text}", text
-        agent = agent_for(user_id, project, provider, chat, full)
+        agent = agent_for(user_id, project, provider, chat)
         if chat == "config":
             active[project_id] = (user_id, provider)
         try:

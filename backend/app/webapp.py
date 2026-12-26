@@ -1,7 +1,7 @@
 """The "Web App" template: a React web app and a Cloudflare Worker, with a development process.
 
 The board (groups, nodes, triggers) and the process files are created here, the same every time.
-The two apps are not shipped with Signal Tower: a one-off assistant run with full access creates
+The two apps are not shipped with Signal Tower: a one-off assistant run creates
 them with the current official scaffolders, so a new project starts on current software. After it,
 `finish` adds the scripts, makes the git repositories and starts the two servers.
 
@@ -179,9 +179,8 @@ A React web app and a Cloudflare Worker, with a development process run by agent
    (*Rework*: write them into the document first), or *Reject*.
 5. **Deploy** commits `project/` (and pushes, if it has a remote).
 
-This is made for one person working on one thing at a time: items implemented before you approve the
-change log collect in that one change log and end up in one commit. *Reject* leaves the code changes
-in `project/` for you to keep or discard.
+This process is an example. Make it your own: change the steps, agents and prompts to fit your work
+and your team.
 
 Every Monday at 8:00 the **Improvement Agent** proposes backlog items from `Improvements.md`.
 
@@ -457,8 +456,7 @@ async def _set_up(project_id: str, user_id: str, provider: str, web: int, worker
     say = lambda kind, text: assistant.runner(user_id, project_id, provider).add(kind, text=text)  # noqa: E731
     try:
         result = await assistant.send(user_id, project_id, scaffold_prompt(web, worker), provider=provider,
-                                      shown="Web App template: create the web app and the worker with the current scaffolders.",
-                                      full=True)
+                                      shown="Web App template: create the web app and the worker with the current scaffolders.")
         project = store.get_project(project_id)
         if not project:
             return
