@@ -68,3 +68,10 @@ test("unconfigured shells, other node types and unsafe URLs never open tabs", as
     assert.equal(started, true);
   }
 });
+
+test("localhost links take the name the browser uses to reach Signal Tower", () => {
+  const node = { kind: "shell", open_url: "http://localhost:5175/app" };
+  assert.equal(shellUrl(node, "box.example"), "http://box.example:5175/app");
+  assert.equal(shellUrl(node, "localhost"), "http://localhost:5175/app");
+  assert.equal(shellUrl({ kind: "shell", open_url: "https://example.test/" }, "box.example"), "https://example.test/");
+});

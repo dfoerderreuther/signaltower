@@ -10,11 +10,17 @@ interface BrowserTab {
   close: () => void;
 }
 
-export function shellUrl(node: ShellNode): string | undefined {
+const LOOPBACK = ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"];
+
+/** host: the name the browser reaches Signal Tower under. A link to "localhost" means the machine
+ *  Signal Tower runs on, so for a browser elsewhere it takes that name. */
+export function shellUrl(node: ShellNode, host: string | undefined = globalThis.location?.hostname): string | undefined {
   if (node.kind !== "shell" || !node.open_url?.trim()) return;
   try {
     const url = new URL(node.open_url.trim());
-    if (url.protocol === "http:" || url.protocol === "https:") return url.href;
+    if (url.protocol !== "http:" && url.protocol !== "https:") return;
+    if (host && !LOOPBACK.includes(host) && LOOPBACK.includes(url.hostname)) url.hostname = host;
+    return url.href;
   } catch {
     return;
   }

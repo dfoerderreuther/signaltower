@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import providers, store
 from .auth import mcp_token
-from .config import API_PORT, ROOT
+from .config import API_PORT, PUBLIC_URL, REMOTE_HOSTS, ROOT
 from .headless import headless
 
 MCP_CONFIG = ROOT / "backend" / ".runtime" / "mcp.json"
@@ -54,6 +54,12 @@ understand it. You cannot edit files or run commands yourself: nodes do the work
   The project's shutdown_timeout is 10 seconds by default; change it with update_project when needed.
   Shell open_url is an optional HTTP(S) link shown on the node. The browser opens it after the user
   clicks Start or Restart; automatic and MCP starts do not open tabs. Use this field for a service URL.
+  By default write it as http://localhost:PORT: the browser then puts in the host name it reaches
+  this console under. Any other address is kept as written, so use whatever domain the user wants.
+  To be reachable from other devices the server itself must listen for them: when the console has
+  host names of its own, shell nodes get SIGNALTOWER_BIND_HOST for a --host option, and Vite already
+  allows those names.
+- {hosts}
 - Groups are frames on the board. When nodes and their triggers clearly belong together and stand apart
   from the rest (a flow of its own, e.g. "Review" next to "Deploy"), put them in a group: create_group with
   members, or group= on create_node / create_trigger when adding to one. Keep a trigger in the group of the
@@ -106,12 +112,20 @@ def runner_id(user_id: str, project_id: str, provider: str | None = None, chat: 
     return base + ("-github" if provider == "github" else "")
 
 
+def host_info() -> str:
+    """Where the console is reached, for the assistant: information, not a rule."""
+    if not REMOTE_HOSTS:
+        return "This console is reached on this machine only (localhost)."
+    return (f"This console is reached at {PUBLIC_URL}; this machine's names: {', '.join(REMOTE_HOSTS)}. "
+            "When the user means this machine from another device, these are the names to use.")
+
+
 def agent_for(user_id: str, project: dict, provider: str | None = None, chat: str = "config", full: bool = False) -> dict:
     """A pseudo agent for the headless runner."""
     provider = provider or providers.settings()["assistant_provider"]
     rid = runner_id(user_id, project["id"], provider, chat)
     state = store.session_state(project, rid)
-    system = SYSTEM.format(name=project["name"], id=project["id"], folder=project["folder"])
+    system = SYSTEM.format(name=project["name"], id=project["id"], folder=project["folder"], hosts=host_info())
     command = shlex.join(["claude", "--mcp-config", str(MCP_CONFIG), "--strict-mcp-config", "--append-system-prompt", system])
     if provider == "github":
         command = shlex.join([

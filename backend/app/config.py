@@ -28,6 +28,8 @@ HTTPS = bool(os.environ.get("HTTPS_CERT") and os.environ.get("HTTPS_KEY"))
 PUBLIC_URL = os.environ.get("PUBLIC_URL") or f"{'https' if HTTPS else 'http'}://{PUBLIC_HOST}:{WEB_PORT}"
 # The same web server under further names (EXTRA_HOSTS, comma separated).
 EXTRA_HOSTS = [h.strip().lower() for h in os.environ.get("EXTRA_HOSTS", "").split(",") if h.strip()]
+# the names other devices use for this machine; empty when the console is only used on it
+REMOTE_HOSTS = [h for h in dict.fromkeys([PUBLIC_HOST.lower(), *EXTRA_HOSTS]) if h not in ("localhost", "127.0.0.1", "::1")]
 ALLOWED_ORIGINS = {PUBLIC_URL.rstrip("/")} | {f"{'https' if HTTPS else 'http'}://{h}:{WEB_PORT}" for h in EXTRA_HOSTS}
 FS_ROOT = Path(os.environ.get("AGENTS_FS_ROOT") or Path.home()).expanduser().resolve()
 DB_PATH = ROOT / "backend" / "agents.db"

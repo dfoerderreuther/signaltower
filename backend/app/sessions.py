@@ -18,7 +18,7 @@ import pyte
 from ptyprocess import PtyProcess
 
 from . import processes, providers, store, telemetry
-from .config import SCROLLBACK_BYTES
+from .config import REMOTE_HOSTS, SCROLLBACK_BYTES
 
 BUSY_WINDOW = 2.5  # seconds of recent output that count as "busy"
 ECHO_WINDOW = 1.0  # output this soon after input/resize is treated as echo/redraw
@@ -305,6 +305,14 @@ def trigger_source_dirs(agent: dict) -> list[str]:
 QUIET_RC = {"DISABLE_AUTO_UPDATE": "true", "DISABLE_UPDATE_PROMPT": "true"}
 
 
+def remote_env() -> dict[str, str]:
+    """For shell nodes, when the console is used from other devices: servers should be reachable
+    there too. SIGNALTOWER_BIND_HOST is for start scripts, the other one Vite reads by itself."""
+    if not REMOTE_HOSTS:
+        return {}
+    return {"SIGNALTOWER_BIND_HOST": "0.0.0.0", "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS": ",".join(REMOTE_HOSTS)}
+
+
 def clean_env() -> dict[str, str]:
     """The backend's environment minus variables of an enclosing Claude Code session."""
     return {
@@ -386,6 +394,8 @@ class SessionManager:
             AGENT_NAME=agent["name"],
             **telemetry.session_env(),
         )
+        if agent.get("mode") == "shell":
+            session_env.update(remote_env())
         session_env.update(env or {})
         if agent.get("mode") == "github_terminal":
             session_env.update(

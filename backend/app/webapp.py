@@ -245,9 +245,9 @@ cd "$(dirname "$0")" && npm install
 
 
 def _run_sh(app: str, port: int) -> str:
-    strict = " --strictPort" if app == "web" else ""
     return f"""#!/bin/sh
-cd "$(dirname "$0")" && ./install.sh && exec npm run dev -- --port {port}{strict}
+# SIGNALTOWER_BIND_HOST is set when Signal Tower is used from other devices: listen for them too
+cd "$(dirname "$0")" && ./install.sh && exec npm run dev -- --port {port} --strictPort ${{SIGNALTOWER_BIND_HOST:+--host "$SIGNALTOWER_BIND_HOST"}}
 """
 
 

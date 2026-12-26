@@ -1,6 +1,7 @@
 import { Button, Table, Tag, Tooltip, Typography } from "antd";
 import { LinkOutlined, WarningFilled } from "@ant-design/icons";
 import type { Agent, Project, Trigger } from "../lib/api";
+import { shellUrl } from "../lib/shellUrl";
 import { clockTime, relTime } from "../lib/format";
 
 interface Props {
@@ -76,7 +77,7 @@ export default function ProjectStatus({ project, nodes, triggers, groups, onOpen
           <div key={n.id} className="status-link">
             <LinkOutlined style={{ color: n.color }} />
             <Button type="link" size="small" onClick={() => onOpenNode(n.id)}>{n.name}</Button>
-            <a className="mono" href={n.open_url} target="_blank" rel="noopener noreferrer">{n.open_url}</a>
+            <a className="mono" href={shellUrl(n)} target="_blank" rel="noopener noreferrer">{shellUrl(n)}</a>
           </div>
         ))}
       </section>
