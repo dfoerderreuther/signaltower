@@ -66,6 +66,8 @@ class WebAppTemplateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(dirty, "")  # the first commit has everything
         inbox = (await self.client_get(f"/api/projects/{self.project['id']}/inbox"))["items"]
         self.assertEqual([(i["name"], i["type"]) for i in inbox], [("CR-make-it-yours.md", "Backlog")])
+        first = (folder / "inbox/open/CR-make-it-yours.md").read_text()
+        self.assertIn(f"]({webapp._app_url(int(items['web']['open_url'].rstrip('/').rsplit(':', 1)[1]))})", first)
         self.assertEqual(webapp._read_favorites(folder), ["README.md", "Improvements.md"])
 
         # applying again (e.g. after a failed set-up) adds nothing twice

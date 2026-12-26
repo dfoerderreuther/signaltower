@@ -141,13 +141,17 @@ If nothing is worth doing, write no file and say so."""
 FIRST_ITEM = """---
 type: Backlog
 ---
-# Make it yours
+# Congrats, your web app is running!
 
-Fill in the two lines below (edit this document right here, it saves by itself), then press **Approve**
-and watch the process work.
+Have a look: [open your web app]({url}) (⌘ or Ctrl + click)
+
+Let's make your first change. What is your first name, and your favorite color?
 
 - First name: 
 - Favorite color: 
+
+Type your answers right here (they save by themselves), then press **Approve** and watch your process
+build it.
 
 ## Goal
 The app greets you by name and wears your color.
@@ -211,7 +215,7 @@ Every Monday at 8:00 the **Improvement Agent** proposes backlog items from `Impr
 
 ## Start here
 1. The nodes *web* and *worker* run the two apps; they install dependencies and start by themselves.
-2. Open the **Inbox**: *Make it yours* waits there. Fill in your name and color, then *Approve*.
+2. Open the **Inbox**: your first change waits there. Answer its two questions, then *Approve*.
 3. After that, open the **Intake** tab and ask for a change of your own.
 
 ## Two repositories
@@ -526,7 +530,7 @@ async def finish(project: dict, web: int, worker: int) -> None:
     if not store.project_paused({"project_id": project["id"]}):
         main._start_automatic(project["id"])
         await _listening(web, worker)
-    await _first_item(folder, own_repo)
+    await _first_item(folder, web, own_repo)
 
 
 async def _listening(*ports: int) -> None:
@@ -543,13 +547,20 @@ async def _listening(*ports: int) -> None:
             break
 
 
-async def _first_item(folder: Path, commit: bool) -> None:
+def _app_url(port: int) -> str:
+    """An app's address as it is written into the project: always localhost, never this machine's
+    name (the file is committed). The browser swaps in the name it reaches the console under."""
+    scheme = "https" if HTTPS and REMOTE_HOSTS else "http"
+    return f"{scheme}://localhost:{port}/"
+
+
+async def _first_item(folder: Path, web: int, commit: bool) -> None:
     """The first backlog item, last of all: approving it works right away. Only once, however often
     the set-up runs."""
     item = folder / "inbox" / "open" / "CR-make-it-yours.md"
     if item.exists() or any(folder.glob("backlog/*/CR-make-it-yours*.md")):
         return
-    _write(item, FIRST_ITEM)
+    _write(item, FIRST_ITEM.format(url=_app_url(web)))
     if commit:  # so a new project starts in sync
         path = item.relative_to(folder).as_posix()
         await repositories.run_git(folder, "add", "--", path)

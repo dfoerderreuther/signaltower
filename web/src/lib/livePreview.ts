@@ -3,6 +3,7 @@
  * (headings, emphasis, links, quotes, lists, checkboxes, rules, images), and the lines the cursor or
  * selection touches show their markdown source for editing.
  */
+import { localUrl } from "./shellUrl";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
@@ -322,7 +323,7 @@ function linkClicks(resolve: UrlResolver | undefined) {
       const href = /^https?:\/\//i.test(target) ? target : resolve?.(target);
       if (!href) return false;
       e.preventDefault();
-      window.open(href, "_blank", "noopener");
+      window.open(localUrl(href) ?? href, "_blank", "noopener");
       return true;
     },
   });
