@@ -36,8 +36,6 @@ your own.
 Start from a template, check out a GitHub repository, or begin with an empty folder. Build the process
 your team already has, or the one you always wanted: development, reviews, releases, content, reports.
 
-Agents act with the rights of the user running Signal Tower, so run it on a machine and network you trust.
-
 ## Learn more
 
 [Reference](doc/reference.md): setup, HTTPS and running at boot, users and roles, nodes and triggers, the
@@ -46,3 +44,16 @@ assistant, templates, security and private data.
 ## License
 
 [MIT](LICENSE)
+
+## Security
+
+Signal Tower runs code on your machine, on purpose:
+
+- Agents, shell jobs and the assistant act with the rights of the user running Signal Tower. The assistant
+  and many agents run commands without asking first.
+- Everyone you give an Admin or User account can do the same.
+- The first login is `admin / admin`; you have to change the password when you first sign in.
+- With `PUBLIC_HOST` set, dev servers started by shell nodes can be reachable by others on your network.
+
+Run it on a machine and network you trust, and don't expose it to the internet. It comes without warranty,
+see the license.
