@@ -4,6 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
+
 from app import assistant, main, store, webapp
 from tests import test_mcp_lifecycle as base
 
@@ -17,6 +19,7 @@ class WebAppTemplateTests(unittest.IsolatedAsyncioTestCase):
     tool = base.McpLifecycleTests.tool
 
     def setUp(self):
+        self.client_type = httpx.AsyncClient  # before the fixture patches it for the MCP server
         base.McpLifecycleTests.setUp(self)
         self.sent = []
 
@@ -28,9 +31,15 @@ class WebAppTemplateTests(unittest.IsolatedAsyncioTestCase):
             return "sent"
 
         for p in (patch.object(assistant, "send", send), patch.dict(os.environ, GIT),
-                  patch.dict(webapp.repositories.ENV, GIT)):
+                  patch.dict(webapp.repositories.ENV, GIT),
+                  patch.object(webapp, "START_WAIT", 0)):  # no servers are started here
             p.start()
             self.addCleanup(p.stop)
+
+    async def client_get(self, path):
+        transport = httpx.ASGITransport(app=main.app)
+        async with self.client_type(transport=transport, base_url="http://test") as client:
+            return (await client.get(path)).json()
 
     def items(self, project_id):
         return {n["name"]: n for n in [*store.list_agents(), *store.list_triggers()] if n["project_id"] == project_id}
@@ -55,6 +64,8 @@ class WebAppTemplateTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse([f for f in tracked.split() if f.startswith("project/")])
         _, dirty, _ = await webapp.repositories.run_git(folder, "status", "--porcelain")
         self.assertEqual(dirty, "")  # the first commit has everything
+        inbox = (await self.client_get(f"/api/projects/{self.project['id']}/inbox"))["items"]
+        self.assertEqual([(i["name"], i["type"]) for i in inbox], [("CR-make-it-yours.md", "Backlog")])
         self.assertEqual(webapp._read_favorites(folder), ["README.md", "Improvements.md"])
 
         # applying again (e.g. after a failed set-up) adds nothing twice

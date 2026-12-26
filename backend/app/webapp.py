@@ -30,6 +30,7 @@ DESCRIPTION = (
     "→ review → commit process and weekly improvement proposals."
 )
 APPS = ("web", "worker")
+START_WAIT = 90  # seconds to wait for the servers before the first backlog item appears
 _tasks: set[asyncio.Task] = set()
 
 
@@ -137,6 +138,30 @@ type: Backlog
 
 If nothing is worth doing, write no file and say so."""
 
+FIRST_ITEM = """---
+type: Backlog
+---
+# Make it yours
+
+Fill in the two lines below (edit this document right here, it saves by itself), then press **Approve**
+and watch the process work.
+
+- First name: 
+- Favorite color: 
+
+## Goal
+The app greets you by name and wears your color.
+
+## Done when
+- The worker's hello message includes the first name, e.g. "Hello Alex from the worker".
+- The web page uses the favorite color *as a color* (heading and an accent or background, readable on it);
+  the color's name is not written on the page. Any way of naming a color is fine: turn it into a CSS color.
+- The tests cover both.
+
+If a line above is still empty, change nothing: say which one is missing and put this item back into
+`inbox/open/`.
+"""
+
 IMPROVEMENTS_MD = """# Improvements
 
 The Improvement Agent reads this every Monday morning and proposes at most 3 backlog items.
@@ -186,7 +211,8 @@ Every Monday at 8:00 the **Improvement Agent** proposes backlog items from `Impr
 
 ## Start here
 1. The nodes *web* and *worker* run the two apps; they install dependencies and start by themselves.
-2. Open the **Intake** tab and ask for a first change.
+2. Open the **Inbox**: *Make it yours* waits there. Fill in your name and color, then *Approve*.
+3. After that, open the **Intake** tab and ask for a change of your own.
 
 ## Two repositories
 The project folder holds the process (configuration, inbox, backlog); the Sync button handles it.
@@ -467,7 +493,7 @@ async def _set_up(project_id: str, user_id: str, provider: str, web: int, worker
             say("error", f"The apps were not set up ({what}). Ask me to apply the Web App template again.")
             return
         await finish(project, web, worker)
-        say("info", f"Ready: web on http://localhost:{web}, worker on http://localhost:{worker}. Open the Intake tab for a first change.")
+        say("info", f"Ready: web on http://localhost:{web}, worker on http://localhost:{worker}. Open the Inbox for your first change.")
     except Exception as e:  # noqa: BLE001 - background: tell the user in the chat
         log.exception("web app template for %s failed", project_id)
         say("error", f"The template could not be finished: {e}")
@@ -493,11 +519,41 @@ async def finish(project: dict, web: int, worker: int) -> None:
     repositories.append_ignore(folder, ["/project/", "/changes/tests-passed.md", "/changes/tests-failed.log"])
     await _commit_new(code)
     owner = await repositories.git_root(folder)
-    if not owner or owner == folder.resolve():
+    own_repo = not owner or owner == folder.resolve()
+    if own_repo:
         await _commit_new(folder)
 
     if not store.project_paused({"project_id": project["id"]}):
         main._start_automatic(project["id"])
+        await _listening(web, worker)
+    await _first_item(folder, own_repo)
+
+
+async def _listening(*ports: int) -> None:
+    """Wait until the servers answer, at most START_WAIT seconds (their terminals show why not)."""
+    deadline = asyncio.get_running_loop().time() + START_WAIT
+    for port in ports:
+        while asyncio.get_running_loop().time() < deadline:
+            try:
+                _, writer = await asyncio.open_connection("localhost", port)
+            except OSError:
+                await asyncio.sleep(0.5)
+                continue
+            writer.close()
+            break
+
+
+async def _first_item(folder: Path, commit: bool) -> None:
+    """The first backlog item, last of all: approving it works right away. Only once, however often
+    the set-up runs."""
+    item = folder / "inbox" / "open" / "CR-make-it-yours.md"
+    if item.exists() or any(folder.glob("backlog/*/CR-make-it-yours*.md")):
+        return
+    _write(item, FIRST_ITEM)
+    if commit:  # so a new project starts in sync
+        path = item.relative_to(folder).as_posix()
+        await repositories.run_git(folder, "add", "--", path)
+        await repositories.run_git(folder, "commit", "-m", "First backlog item", "--", path)
 
 
 async def _commit_new(root: Path) -> None:

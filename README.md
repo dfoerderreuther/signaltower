@@ -42,3 +42,7 @@ Agents act with the rights of the user running Signal Tower, so run it on a mach
 
 [Reference](doc/reference.md): setup, HTTPS and running at boot, users and roles, nodes and triggers, the
 assistant, templates, security and private data.
+
+## License
+
+[MIT](LICENSE)
