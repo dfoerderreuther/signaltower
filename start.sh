@@ -65,7 +65,8 @@ URL=$PUBLIC_URL
 
 # Install when dependencies are missing or a manifest changed since the last install.
 stale() { local d=$1; [[ ! -f $d/node_modules/.package-lock.json ]] || [[ -n $(find "$d/package.json" "$d/package-lock.json" -newer "$d/node_modules/.package-lock.json" 2>/dev/null) ]]; }
-if stale . || stale web || stale auth || [[ ! -d backend/.venv ]]; then npm run setup; fi
+if stale .; then npm install; fi  # the root's own tools; "setup" covers the parts
+if stale web || stale auth || [[ ! -d backend/.venv ]]; then npm run setup; fi
 
 set -m  # own process group, so stop.sh can end every child at once
 nohup npm run dev > "$LOG" 2>&1 &
