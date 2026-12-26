@@ -36,7 +36,8 @@ signed in for the providers you use.
 ```bash
 npm install && npm run setup   # installs auth, web and backend dependencies
 npm run dev                    # starts all three services
-./start.sh / ./stop.sh         # same, in the background (logs in .run/dev.log)
+./start.sh / ./stop.sh         # same, in the background (logs in .run/dev.log); start.sh takes the next
+                               # free port for one that another program uses
 ```
 
 Open **http://localhost:8700** (use `localhost`, not `127.0.0.1`: the websocket origin check

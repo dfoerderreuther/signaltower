@@ -4,6 +4,7 @@ set -uo pipefail
 cd "$(dirname "$0")"
 PIDFILE=.run/agents.pid
 APP_DIR=$(pwd -P)
+[[ -f .run/ports ]] && source .run/ports  # what start.sh really used
 source ./env.sh
 
 if [[ -f $PIDFILE ]]; then
@@ -24,6 +25,7 @@ done
 sleep 0.5
 
 left=$(lsof -nP $PORTS_LSOF -sTCP:LISTEN -t 2>/dev/null)
+rm -f .run/ports
 if [[ -n $left ]]; then
   echo "Stopped, but ports are still held by other processes: $(echo $left | tr '\n' ' ')"
 else

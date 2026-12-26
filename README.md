@@ -12,16 +12,16 @@ and step in exactly where you want to.
 
 ## Try it in a few minutes
 
-You need Node 22.19+ or 24.11+, [uv](https://docs.astral.sh/uv/), git, and the `claude` CLI, signed in.
+You need Node 22.19+ or 24.11+, [uv](https://docs.astral.sh/uv/), git, `curl`, `lsof`, and the `claude` CLI,
+signed in.
 
 ```bash
 git clone https://github.com/dfoerderreuther/signaltower.git
 cd signaltower
-npm install && npm run setup
-npm run dev
+./start.sh          # installs what is missing and starts; ./stop.sh ends it
 ```
 
-Open **http://localhost:8700** and sign in as **admin / admin** (you pick a new password right away).
+Open the address it prints (**http://localhost:8700** unless that port is taken) and sign in as **admin / admin** (you pick a new password right away).
 
 Then: **New project → From template → Web App**. You get a React app, a Cloudflare Worker and a working
 development process around them:
