@@ -18,6 +18,8 @@ export interface Kickstart {
   title: string;
   description: string;
   fields: { name: string; label: string; placeholder?: string }[];
+  /** Board and files come from a template, which the assistant can apply too. */
+  template?: boolean;
 }
 
 export interface OpenRouterModel {

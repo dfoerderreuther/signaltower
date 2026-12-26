@@ -60,7 +60,11 @@ understand it. You cannot edit files or run commands yourself: nodes do the work
   nodes it connects. Don't group a small project that is one flow anyway, and don't regroup the user's
   existing groups unless asked.
 - After adding, connecting or removing nodes and triggers, call auto_layout once at the end so the board
-  stays tidy (not after every single change). It arranges the nodes outside groups around the groups.
+  stays tidy (not after every single change). It arranges the nodes outside groups around the groups;
+  with arrange_groups=true it moves the groups too (only for groups you just made, or when asked).
+- A project without any nodes can start from a template: when the user wants to set it up or asks what
+  to do, offer the templates (list_templates) and, once they agree, apply one with apply_template. The
+  template sets everything up by itself; don't create its nodes yourself.
 - Ask before deleting anything, and before running nodes that cost money or take long (OpenRouter image and
   video generation, long agent runs), unless the user asked for exactly that.
 - Answer briefly, in the user's language. After changes, say in one or two lines what you set up."""
@@ -71,6 +75,15 @@ the project "{name}" (id {id}, folder {folder}). Each message says which file th
 "this file" means that one. Read it before you answer about it, as it may have changed since the last message. You
 have full access: read, edit and create files and run commands. Change things when the user asks for it, not while
 they are only discussing. Answer briefly, in the user's language, and say which files you changed."""
+
+
+TEMPLATE_SYSTEM = """You are setting up the project "{name}" (folder {folder}) of the "Signal Tower" console from a
+template, shown in the panel next to its board. For this task you can edit files and run commands. Do
+exactly what the message asks, inside the project folder."""
+
+
+# project id -> (user id, provider) of the configuration assistant run that is going on
+active: dict[str, tuple[str, str]] = {}
 
 
 def write_mcp_config() -> Path:
@@ -93,7 +106,7 @@ def runner_id(user_id: str, project_id: str, provider: str | None = None, chat: 
     return base + ("-github" if provider == "github" else "")
 
 
-def agent_for(user_id: str, project: dict, provider: str | None = None, chat: str = "config") -> dict:
+def agent_for(user_id: str, project: dict, provider: str | None = None, chat: str = "config", full: bool = False) -> dict:
     """A pseudo agent for the headless runner."""
     provider = provider or providers.settings()["assistant_provider"]
     rid = runner_id(user_id, project["id"], provider, chat)
@@ -114,6 +127,10 @@ def agent_for(user_id: str, project: dict, provider: str | None = None, chat: st
         if provider == "github":
             command = shlex.join(["copilot", "--additional-mcp-config", "@" + str(MCP_CONFIG)])
         allowed, permission_mode = "", "bypassPermissions"
+    elif full:  # a template sets up files: the same conversation, with more rights for this one run
+        system = TEMPLATE_SYSTEM.format(name=project["name"], folder=project["folder"])
+        command = "copilot" if provider == "github" else shlex.join(["claude", "--append-system-prompt", system])
+        allowed, permission_mode = "", "auto"
     return {
         "id": rid, "name": "assistant", "assistant": True, "project_id": project["id"],
         "mode": "github" if provider == "github" else "headless",
@@ -134,7 +151,7 @@ _locks: dict[str, asyncio.Lock] = {}
 
 
 async def send(user_id: str, project_id: str, text: str, shown: str | None = None, provider: str | None = None,
-               chat: str = "config", document: str = "") -> str:
+               chat: str = "config", document: str = "", full: bool = False) -> str:
     """One message; messages sent while a run is going wait for it (one conversation)."""
     provider = provider or providers.settings()["assistant_provider"]
     lock = _locks.setdefault(runner_id(user_id, project_id, provider, chat), asyncio.Lock())
@@ -142,13 +159,19 @@ async def send(user_id: str, project_id: str, text: str, shown: str | None = Non
         project = store.get_project(project_id)
         if not project:
             return "failed: project not found"
-        source = "kick start" if shown else "you"
+        source = ("template" if full else "kick start") if shown else "you"
         if chat == "docs":
             # the chat shows what was typed; the CLI also learns which document is open
             where = f"Open document: {json.dumps(document)}" if document else "No document is open."
             text, shown = f"[{where}]\n\n{text}", text
-        agent = agent_for(user_id, project, provider, chat)
-        return await runner(user_id, project_id, provider, chat).run(agent, text, source, shown=shown)
+        agent = agent_for(user_id, project, provider, chat, full)
+        if chat == "config":
+            active[project_id] = (user_id, provider)
+        try:
+            return await runner(user_id, project_id, provider, chat).run(agent, text, source, shown=shown)
+        finally:
+            if chat == "config":
+                active.pop(project_id, None)
 
 
 def reset(user_id: str, project_id: str, chat: str = "config") -> None:

@@ -743,10 +743,12 @@ def set_session(node_id: str, session: str | None, key: str = "claude_session", 
 
 
 # --- auto layout -----------------------------------------------------------------------
-def auto_layout(project_id: str, sizes: dict[str, tuple[float, float]] | None = None) -> dict:
+def auto_layout(project_id: str, sizes: dict[str, tuple[float, float]] | None = None,
+                arrange_groups: bool = False) -> dict:
     """Arrange the nodes outside groups (app/layout.py); groups and their members are left as they are.
+    With arrange_groups, the groups move too: everything left to right along the triggers.
     sizes: node id -> (width, height) as measured by the board, where known."""
-    from .layout import layout
+    from .layout import flow_layout, layout
 
     p = _projects.get(project_id)
     if not p:
@@ -755,7 +757,14 @@ def auto_layout(project_id: str, sizes: dict[str, tuple[float, float]] | None = 
               "target_ids": n.get("target_ids") or []}
              for n in sorted(p["_nodes"].values(), key=lambda n: (n.get("position", 10_000), n["name"].lower()))]
     board = p["_board"]
-    node_pos = layout(nodes, board["groups"], sizes)
+    moved = 0
+    if arrange_groups and board["groups"]:
+        node_pos = flow_layout(nodes, board["groups"], sizes)
+        for g in board["groups"]:
+            g["x"], g["y"] = node_pos.pop(g["id"])
+            moved += 1
+    else:
+        node_pos = layout(nodes, board["groups"], sizes)
     for n in p["_nodes"].values():
         if n["id"] in node_pos:
             entry = board["nodes"].setdefault(n["slug"], {})
@@ -763,10 +772,35 @@ def auto_layout(project_id: str, sizes: dict[str, tuple[float, float]] | None = 
             entry.pop("group", None)  # only loose nodes (or members of a group that no longer exists) move
     _save_board(p)
     _reload(project_id)
-    return {"nodes": len(node_pos), "groups": 0}
+    return {"nodes": len(node_pos), "groups": moved}
 
 
 # --- board groups ----------------------------------------------------------------------
+def fit_group(group_id: str) -> dict:
+    """Size a group to its members: their top-left keeps the padding, the frame ends after the last one."""
+    from .layout import AGENT, TRIGGER
+
+    g = get_group(group_id)
+    if not g:
+        raise StoreError("Group not found")
+    p = _projects[g["project_id"]]
+    group = next(x for x in p["_board"]["groups"] if x["id"] == group_id)
+    inside = [(p["_board"]["nodes"].get(n["slug"], {}), TRIGGER if n["kind"] == "trigger" else AGENT)
+              for n in p["_nodes"].values()]
+    inside = [(e, s) for e, s in inside if e.get("group") == group_id]
+    if inside:
+        left, top, right, bottom = GROUP_PAD
+        dx = left - min(e.get("x") or 0 for e, _ in inside)
+        dy = top - min(e.get("y") or 0 for e, _ in inside)
+        for e, _ in inside:
+            e["x"], e["y"] = (e.get("x") or 0) + dx, (e.get("y") or 0) + dy
+        group["width"] = max((e["x"] + s[0] for e, s in inside)) + right
+        group["height"] = max((e["y"] + s[1] for e, s in inside)) + bottom
+        _save_board(p)
+        _reload(p["id"])
+    return get_group(group_id)
+
+
 def list_groups() -> list[dict]:
     return [g | {"project_id": p["id"]} for p in _projects.values() for g in p["_board"]["groups"]]
 

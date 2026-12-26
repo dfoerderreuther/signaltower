@@ -214,6 +214,29 @@ def group_rect(g: dict) -> tuple[float, float, float, float]:
     return g.get("x") or 0, g.get("y") or 0, w, h
 
 
+def _edges(nodes: list[dict], size: dict) -> list[tuple[str, str]]:
+    edges: list[tuple[str, str]] = []
+    for n in nodes:
+        if n["kind"] == "trigger":
+            if n.get("source_id") in size:
+                edges.append((n["source_id"], n["id"]))
+            edges += [(n["id"], t) for t in n.get("target_ids") or [] if t in size]
+    return edges
+
+
+def flow_layout(nodes: list[dict], groups: list[dict], sizes: dict[str, tuple[float, float]] | None = None) -> dict:
+    """Everything left to right along the triggers, each group as one box (its members move with it).
+    Returns {group id or loose node id: (x, y)}."""
+    sizes = sizes or {}
+    size = {n["id"]: tuple(sizes.get(n["id"]) or (TRIGGER if n["kind"] == "trigger" else AGENT)) for n in nodes}
+    box = {g["id"]: group_rect(g)[2:] for g in groups}
+    member = {n["id"]: n["group_id"] for n in nodes if n.get("group_id") in box}
+    box |= {i: s for i, s in size.items() if i not in member}
+    links = [(member.get(a, a), member.get(b, b)) for a, b in _edges(nodes, size)]
+    pos = arrange(list(box), list(dict.fromkeys(links)), box)
+    return {i: (round(x + ORIGIN[0]), round(y + ORIGIN[1])) for i, (x, y) in pos.items()}
+
+
 def layout(nodes: list[dict], groups: list[dict], sizes: dict[str, tuple[float, float]] | None = None) -> dict:
     """nodes: {id, kind, group_id, source_id, target_ids}; groups: {id, x, y, width, height, collapsed}.
     Groups are left as they are (position, size and their members): only nodes outside groups are
@@ -222,12 +245,7 @@ def layout(nodes: list[dict], groups: list[dict], sizes: dict[str, tuple[float, 
     sizes = sizes or {}
     gids = {g["id"] for g in groups}
     size = {n["id"]: tuple(sizes.get(n["id"]) or (TRIGGER if n["kind"] == "trigger" else AGENT)) for n in nodes}
-    edges: list[tuple[str, str]] = []
-    for n in nodes:
-        if n["kind"] == "trigger":
-            if n.get("source_id") in size:
-                edges.append((n["source_id"], n["id"]))
-            edges += [(n["id"], t) for t in n.get("target_ids") or [] if t in size]
+    edges = _edges(nodes, size)
     member = {n["id"]: n["group_id"] for n in nodes if n.get("group_id") in gids}
     loose = [n["id"] for n in nodes if n["id"] not in member]
     loose_edges = [(a, b) for a, b in edges if a not in member and b not in member]

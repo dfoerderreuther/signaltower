@@ -258,6 +258,25 @@ async def preview_trigger_prompt(project: str, prompt: str, when: Literal["after
     return await _call("POST", "/api/triggers/preview", {"project_id": p["id"], "when": when, "source_id": sid, "pattern": pattern, "prompt": prompt})
 
 
+# --- templates -------------------------------------------------------------------------
+@server.tool()
+async def list_templates() -> list[dict]:
+    """Templates a project without nodes can be set up from: id, title, what you get."""
+    ks = (await _call("GET", "/api/kickstarts"))["kickstarts"]
+    return [{k: t[k] for k in ("id", "title", "description")} for t in ks if t.get("template")]
+
+
+@server.tool()
+async def apply_template(project: str, template: str) -> str:
+    """Set a project up from a template (see list_templates): creates its groups, nodes, triggers and
+    files at once. The code is then created by a separate run that follows in this chat, and the servers
+    start when it is done. Ask the user first; don't create the template's nodes yourself."""
+    p = await _project(project)
+    await _call("POST", f"/api/projects/{p['id']}/template", {"template": template}, timeout=120)
+    return ("Board and files are created. The apps are set up next, in a run that starts after your answer. "
+            "Tell the user in one or two lines; do nothing else.")
+
+
 # --- change ----------------------------------------------------------------------------
 NodeType = Literal["claude", "claude_headless", "github", "github_headless", "openrouter", "shell_job", "shell_service"]
 
@@ -573,9 +592,10 @@ async def create_group(project: str, name: str, members: list[str] | None = None
     members: names or ids of nodes and triggers to move in (laid out inside along their triggers; the
     group is sized to fit). Put a trigger in the group of the nodes it connects.
     description: shown at the top of the group. color: hex, default a free one.
-    x, y: board position; default a free place next to what is there. Run auto_layout afterwards."""
+    x, y: board position; default next to the groups and nodes it is connected to, else a free place."""
     p = await _project(project)
-    if x is None or y is None:
+    placed = x is not None and y is not None
+    if not placed:
         x, y = await _free_spot(p["id"], (320, 200))
     if not color:
         used = {g["color"] for g in await _call("GET", "/api/groups") if g["project_id"] == p["id"]}
@@ -584,25 +604,30 @@ async def create_group(project: str, name: str, members: list[str] | None = None
                                                    "width": 320, "height": 200, "description": description}))
     ids = await _member_ids(p["id"], members or [])
     if ids:
-        await _call("POST", f"/api/groups/{g['id']}/members", {"add": ids, "arrange": True})
+        await _call("POST", f"/api/groups/{g['id']}/members", {"add": ids, "arrange": True, "fit": True})
+        if not placed:
+            await _place_group(g["id"], p["id"])
     return await _group_info(g["id"], p["id"])
 
 
 @server.tool()
 async def update_group(group: str, project: str, name: str | None = None, description: str | None = None,
                        color: str | None = None, collapsed: bool | None = None, add: list[str] | None = None,
-                       remove: list[str] | None = None, arrange: bool = False) -> dict:
+                       remove: list[str] | None = None, arrange: bool = False,
+                       x: float | None = None, y: float | None = None) -> dict:
     """Change a group. add / remove: names or ids of nodes and triggers to move in or out (added ones go
     below the members already inside; removed ones keep their place on the board). arrange: lay out
-    all members again. description "" clears it. collapsed: show the group as one small card."""
+    all members again and size the frame to them. x, y: move the group with its members.
+    description "" clears it. collapsed: show the group as one small card."""
     p = await _project(project)
     g = await _group(group, p["id"])
-    body = _clean({"name": name, "description": description, "color": color, "collapsed": collapsed})
+    body = _clean({"name": name, "description": description, "color": color, "collapsed": collapsed, "x": x, "y": y})
     if body:
         await _call("PATCH", f"/api/groups/{g['id']}", body)
     if add or remove or arrange:
         await _call("POST", f"/api/groups/{g['id']}/members",
-                    {"add": await _member_ids(p["id"], add or []), "remove": await _member_ids(p["id"], remove or []), "arrange": arrange})
+                    {"add": await _member_ids(p["id"], add or []), "remove": await _member_ids(p["id"], remove or []),
+                     "arrange": arrange, "fit": arrange or bool(remove)})
     return await _group_info(g["id"], p["id"])
 
 
@@ -615,6 +640,40 @@ async def delete_group(group: str, project: str) -> str:
     return f"Removed the group {g['name']}; its members stay on the board"
 
 
+async def _place_group(group_id: str, project_id: str) -> None:
+    """Put a new group right of what leads into it, else left of what it leads to, else on a free place."""
+    groups = [g for g in await _call("GET", "/api/groups") if g["project_id"] == project_id]
+    g = next(x for x in groups if x["id"] == group_id)
+    nodes = [n for n in await _call("GET", "/api/agents") if n["project_id"] == project_id]
+    triggers = [t for t in await _call("GET", "/api/triggers") if t["project_id"] == project_id]
+    items = {i["id"]: i for i in [*nodes, *triggers]}
+    gmap = {x["id"]: x for x in groups}
+
+    def rect(i: str) -> tuple[float, float, float, float] | None:
+        item = items[i]
+        if item.get("group_id") in gmap:
+            return group_rect(gmap[item["group_id"]])
+        if item.get("board_x") is None:
+            return None
+        return (item["board_x"], item["board_y"], *(TRIGGER if "when" in item else AGENT))
+
+    mine = {i for i, item in items.items() if item.get("group_id") == group_id}
+    links = [(t["source_id"], t["id"]) for t in triggers if t.get("source_id") in items]
+    links += [(t["id"], x) for t in triggers for x in t.get("target_ids") or [] if x in items]
+    sources = [r for a, b in links if b in mine and a not in mine and (r := rect(a))]
+    targets = [r for a, b in links if a in mine and b not in mine and (r := rect(b))]
+    w, h = g["width"], g["height"]
+    taken = [group_rect(x) for x in groups if x["id"] != group_id]
+    taken += [r for i, item in items.items() if item.get("group_id") not in gmap and (r := rect(i))]
+    anchor = None
+    if sources:
+        anchor = (max(r[0] + r[2] for r in sources) + 80, min(r[1] for r in sources))
+    elif targets:
+        anchor = (min(r[0] for r in targets) - 80 - w, min(r[1] for r in targets))
+    x, y = nearest_free(w, h, taken, anchor)
+    await _call("PATCH", f"/api/groups/{group_id}", {"x": x, "y": y})
+
+
 async def _group_info(group_id: str, project_id: str) -> dict:
     g = next(x for x in await _call("GET", "/api/groups") if x["id"] == group_id)
     items = [n for n in await _call("GET", "/api/agents") if n["project_id"] == project_id]
@@ -623,13 +682,16 @@ async def _group_info(group_id: str, project_id: str) -> dict:
 
 
 @server.tool()
-async def auto_layout(project: str) -> str:
+async def auto_layout(project: str, arrange_groups: bool = False) -> str:
     """Arrange the project's board neatly: nodes outside groups go left to right along the triggers and are
     kept clear of groups; groups (position, size, members) are left as they are. Call it once after adding,
-    connecting or removing nodes and triggers."""
+    connecting or removing nodes and triggers.
+    arrange_groups: also move the groups, so everything reads left to right along the triggers. Use it
+    for groups you just created, or when the user asks to tidy the board; it undoes their placing."""
     p = await _project(project)
-    r = await _call("POST", f"/api/projects/{p['id']}/layout", {})
-    return f"Arranged {r['nodes']} nodes outside groups"
+    r = await _call("POST", f"/api/projects/{p['id']}/layout", {"arrange_groups": arrange_groups})
+    moved = f" and {r['groups']} groups" if r["groups"] else ""
+    return f"Arranged {r['nodes']} nodes outside groups{moved}"
 
 
 @server.tool()

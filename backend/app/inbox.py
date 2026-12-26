@@ -149,7 +149,9 @@ def item_type(project: dict, name: str, path: str, ctx: tuple[dict, list[dict]] 
     registry, types = ctx or type_context(project)
     node_id = registry.get(name)
     if node_id:
-        t = next((x for x in types if x.get("node_id") == node_id), None)
+        # several To inbox nodes can share a type, which is listed once
+        ti = (store.get_trigger(node_id) or {}).get("to_inbox")
+        t = next((x for x in types if x.get("node_id") and (x["node_id"] == node_id or ti and x["name"].lower() == ti["type"].lower())), None)
         if t:
             return t
     if not types:

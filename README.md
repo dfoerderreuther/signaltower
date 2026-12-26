@@ -433,7 +433,9 @@ Shell node tools expose `shutdown_command`, `autostart` and `open_url` for readi
 
 Groups: `create_group` (with `members`: nodes and triggers moved in and laid out along their triggers,
 the group sized to fit), `update_group` (rename, describe, recolour, collapse, `add` / `remove` members,
-`arrange` to lay them out again) and `delete_group` (members stay). `create_node` and `create_trigger`
+`arrange` to lay them out again and size the frame, `x`/`y` to move it) and `delete_group` (members stay).
+A new group is placed next to what it connects to; `auto_layout` with `arrange_groups` also orders the
+groups left to right along the triggers. `create_node` and `create_trigger`
 take `group` to add the new one to a group. `get_project` lists the groups with their members. The
 assistant groups nodes that form a flow of their own; it leaves existing groups alone unless asked.
 The same move-in is `POST /api/groups/{id}/members` (`add`, `remove`, `arrange`).
@@ -446,7 +448,7 @@ triggers, without expanding it on the board: open them there or drag them around
 on the board. Links to and from its members attach to the card.
 Nothing around the group moves: an open group has a black background and lies on top of the collapsed
 groups it overlaps. So rarely used groups can sit collapsed side by side and be opened one at a time.
-Auto layout never opens, closes or moves a group, and keeps other nodes clear of it. Stored as
+The layout button never opens, closes or moves a group, and keeps other nodes clear of it. Stored as
 `collapsed: true` on the group in `board.yaml`.
 
 A group can have a **description** (group settings, the gear in its label). It shows in the first lines
@@ -473,6 +475,30 @@ grid below. Groups are left exactly as they are (position, size, members); the l
 them so flows lead into and out of a group, and no node is placed on one. The assistant calls
 the same thing (MCP tool `auto_layout`) after it adds or connects nodes. Code: `backend/app/layout.py`.
 
+### Templates
+
+**New project → Start: Web App** creates a React app and a Cloudflare Worker with a development process.
+On a project without nodes the assistant offers the same template (MCP tools `list_templates`,
+`apply_template`).
+
+```
+myfolder/              project folder: its own git repository (configuration, inbox, backlog)
+├── inbox/ backlog/ changes/
+└── project/           the code: a second git repository
+    ├── web/           React (Vite)
+    └── worker/        Cloudflare Worker
+```
+
+The board is created at once, the same every time: groups **App** (web and worker, autostart), **Intake**
+(an agent with its own tab that writes backlog items), **Build** (implementation → full test run → change
+log review → commit) and **Improvement** (proposals from `Improvements.md`, Mondays 8:00). The two apps
+are not shipped with Signal Tower: one assistant run creates them with the current official scaffolders,
+so it may run commands without asking for that run. Then the server adds `install.sh`, `run.sh` and
+`test.sh`, makes both repositories with a first commit and starts the apps. No remotes and no hosting
+deployment are set up. If the run fails, ask the assistant to apply the template again.
+
+The generated `README.md` explains the process. Code: `backend/app/webapp.py`.
+
 ### Project kick start
 
 **New project → Start: GitHub repository**: enter a repository address (https or `git@github.com:`,
@@ -486,8 +512,7 @@ the inbox and documents) without running them: `install`, `build`, `test` (shell
 Claude agent `developer` whose prompt describes the project, and the loop: after developer → build →
 test. The project opens with the assistant panel, so you can follow along and refine the setup.
 
-Kick starts live in `backend/app/kickstart.py` (form fields, prepare step, assistant task); further ones
-(e.g. website templates) are new entries there.
+Kick starts and templates are listed in `backend/app/kickstart.py` (form fields, prepare step, task).
 
 ### Intro for Claude agents
 
@@ -517,7 +542,7 @@ node's right handle into empty board and choosing *To inbox*, or with *Add → T
   **file pattern** (e.g. `out/*.md`; `*.md` matches at any depth) go to the inbox. **Each matching file
   becomes its own item**; the source keeps its file, the inbox gets a copy (`-2` suffix on a clash).
 - **Item type**, e.g. `change-request`: shown on the item and used to filter. One To inbox node per type
-  in a project.
+  in a project, unless several have the same actions (e.g. two agents feeding one backlog).
 - **Actions**: buttons on the item, each moving it to its folder, e.g. Approve → `inbox/approved`,
   Move to backlog → `backlog`. To make an action *do* something, add a watch trigger on its folder.
 
@@ -688,6 +713,7 @@ backend/   FastAPI app (app/):
              headless.py    claude -p runs           scheduler.py  cron + prompt queue
              assistant.py   chat panel (claude -p)   mcp_server.py MCP tools for the configuration
              kickstart.py   project kick starts (GitHub clone + setup task)
+             webapp.py      Web App template
              layout.py      board auto layout (layered, groups kept)
              triggers.py    after / watch / inbox    notify.py     ntfy, login check
              telemetry.py   --settings for agents    auth.py       session check against auth service

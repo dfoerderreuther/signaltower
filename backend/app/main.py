@@ -14,7 +14,7 @@ import hmac
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 
-from . import apikeys, assistant, db, files, git, health, history, inbox, kickstart, notify, providers, store, telemetry, triggers
+from . import apikeys, assistant, db, files, git, health, history, inbox, kickstart, notify, providers, store, telemetry, triggers, webapp
 from .auth import require_user, ws_user
 from .config import FS_ROOT
 from .headless import PERMISSION_MODES, build_argv, headless
@@ -860,8 +860,6 @@ def _clean_to_inbox(ti: dict, project_id: str, self_id: str | None = None) -> di
         raise HTTPException(400, "The item type needs a name without '/', e.g. change-request")
     other = next((x for x in store.list_triggers() if x["project_id"] == project_id and x["id"] != self_id
                   and (x.get("to_inbox") or {}).get("type", "").lower() == tname.lower()), None)
-    if other:
-        raise HTTPException(400, f"'{other['name']}' already files items as {tname}: pick another type name")
     names, actions = set(), []
     for a in ti.get("actions") or []:
         name = a["name"].strip()
@@ -872,6 +870,10 @@ def _clean_to_inbox(ti: dict, project_id: str, self_id: str | None = None) -> di
         if folder == inbox_folder:
             raise HTTPException(400, f"'{name}' must move items out of the inbox folder")
         actions.append({"name": name, "folder": folder})
+    # several sources may feed one type (e.g. two agents writing backlog items), with the same actions
+    if other and other["to_inbox"]["actions"] != actions:
+        raise HTTPException(400, f"'{other['name']}' already files items as {tname} with other actions: "
+                                 "use the same actions or pick another type name")
     return {"type": tname, "actions": actions}
 
 
@@ -1001,6 +1003,7 @@ async def list_groups(_: dict = Depends(require_user)):
 class LayoutIn(BaseModel):
     # node id -> [width, height] as measured on the board (optional; defaults otherwise)
     sizes: dict[str, tuple[float, float]] = Field(default_factory=dict, max_length=2000)
+    arrange_groups: bool = False  # move the groups too, in the order of the flow
 
 
 @app.post("/api/projects/{project_id}/layout")
@@ -1008,7 +1011,7 @@ async def auto_layout(project_id: str, body: LayoutIn | None = None, _: dict = D
     """Arrange the board: layered along the triggers, nodes stay in their groups."""
     sizes = {k: (min(max(w, 40), 2000), min(max(h, 30), 2000)) for k, (w, h) in (body.sizes if body else {}).items()}
     try:
-        return store.auto_layout(project_id, sizes)
+        return store.auto_layout(project_id, sizes, bool(body and body.arrange_groups))
     except store.StoreError as e:
         raise HTTPException(404, str(e))
 
@@ -1031,6 +1034,7 @@ class GroupMembersIn(BaseModel):
     add: list[str] = Field(default_factory=list, max_length=500)
     remove: list[str] = Field(default_factory=list, max_length=500)
     arrange: bool = False  # lay out all members again (default: only the added ones, below the others)
+    fit: bool = False  # then size the group to its members (it only grows otherwise)
 
 
 @app.post("/api/groups/{group_id}/members")
@@ -1038,7 +1042,10 @@ async def group_members(group_id: str, body: GroupMembersIn, _: dict = Depends(r
     """Move nodes and triggers into a group (laid out inside it, the group grows to fit) or out of it."""
     if not store.get_group(group_id):
         raise HTTPException(404, "Group not found")
-    return store.set_group_members(group_id, body.add, body.remove, body.arrange)
+    out = store.set_group_members(group_id, body.add, body.remove, body.arrange)
+    if body.fit:
+        out |= store.fit_group(group_id)
+    return out
 
 
 @app.delete("/api/groups/{group_id}", status_code=204)
@@ -1073,14 +1080,42 @@ async def create_project(body: ProjectCreate, user: dict = Depends(require_user)
             raise HTTPException(409, f"Project '{other['name']}' already uses this folder")
     try:
         await kickstart.prepare(ks["type"], ks["params"], p)
-        prompt, shown = kickstart.task(ks["type"], ks["params"], {"folder": str(p)})
+        template = kickstart.get(ks["type"]).get("template")
+        if not template:
+            prompt, shown = kickstart.task(ks["type"], ks["params"], {"folder": str(p)})
     except kickstart.KickstartError as e:
         raise HTTPException(400, str(e))
     project = store.create_project(str(p), data)
+    if template:
+        await _apply_template(project, user["id"])
+        return _project_out(store.get_project(project["id"]))
     task = asyncio.create_task(assistant.send(user["id"], project["id"], prompt, shown=shown))
     _background.add(task)
     task.add_done_callback(_background.discard)
     return _project_out(project)
+
+
+async def _apply_template(project: dict, user_id: str, provider: str | None = None) -> None:
+    try:
+        await webapp.apply(project, user_id, provider)
+    except webapp.TemplateError as e:
+        raise HTTPException(400, str(e))
+
+
+class TemplateIn(BaseModel):
+    template: str = Field(min_length=1, max_length=40)
+
+
+@app.post("/api/projects/{project_id}/template", status_code=202)
+async def apply_template(project_id: str, body: TemplateIn, user: dict = Depends(require_user)):
+    """Set an existing project up from a template; the apps are created in the assistant's chat."""
+    project = _assistant_project(project_id)
+    if body.template != webapp.ID:
+        raise HTTPException(400, f"Unknown template {body.template!r}")
+    # asked for by the assistant itself (MCP): carry on in the chat of whoever is talking to it
+    who, provider = assistant.active.get(project_id, (user["id"], None))
+    await _apply_template(project, who, provider)
+    return {"ok": True}
 
 
 @app.get("/api/kickstarts")

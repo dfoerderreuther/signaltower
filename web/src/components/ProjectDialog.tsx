@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, ColorPicker, Divider, Flex, Form, Input, InputNumber, Modal, Popconfirm, Segmented, Space, Typography } from "antd";
+import { Alert, Button, ColorPicker, Divider, Flex, Form, Input, InputNumber, Modal, Popconfirm, Space, Typography } from "antd";
 import { DeleteOutlined, FolderOpenOutlined, GithubOutlined, LockOutlined, MinusCircleOutlined, PlusOutlined, RocketOutlined } from "@ant-design/icons";
 import { api, type InboxAction, type InboxConfig, type Kickstart, type Project, type ProjectInput } from "../lib/api";
 import { SWATCHES, shortPath } from "../lib/format";
@@ -22,7 +22,6 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
     folder: project?.folder ?? "",
     description: project?.description ?? "",
   });
-  const [picking, setPicking] = useState(!project);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof ProjectInput>(k: K, v: ProjectInput[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -32,11 +31,21 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
   const [inbox, setInbox] = useState<InboxConfig>(project?.inbox ?? { folder: "inbox/open", actions: [] });
   // New projects: start empty, or with a kick start (e.g. clone a GitHub repository and let the assistant set it up)
   const [kickstarts, setKickstarts] = useState<Kickstart[]>([]);
-  const [start, setStart] = useState("empty");
+  const [start, setStart] = useState(""); // "" nothing chosen yet, "empty", or a kick start's id
   const [params, setParams] = useState<Record<string, string>>({});
   const [sub, setSub] = useState(""); // kick start: subfolder of the project folder to check out into
   const kick = kickstarts.find((k) => k.id === start) ?? null;
   const lastRepo = useRef("");
+  const autoName = useRef(""); // the name taken from the folder, replaced as long as it wasn't edited
+  const templates = kickstarts.filter((k) => k.template);
+  const mode = start === "" ? null : start === "empty" ? "empty" : kick?.template ? "template" : "github";
+  const chosen = !!project || mode !== null;
+  useEffect(() => {
+    const folder = form.folder.split("/").pop() ?? "";
+    if (project || start === "github" || (form.name.trim() && form.name !== autoName.current)) return;
+    autoName.current = folder;
+    set("name", folder);
+  }, [form.folder, start]);
   useEffect(() => {
     if (!project) api.kickstarts().then((r) => setKickstarts(r.kickstarts)).catch(() => {});
   }, [project]);
@@ -55,7 +64,7 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
     if (!form.folder) return setError("Pick a project folder");
     if (kick) {
       for (const f of kick.fields) if (!params[f.name]?.trim()) return setError(`Enter the ${f.label.toLowerCase()}`);
-      if (!/^[^/\\]+$/.test(sub.trim()) || sub.trim() === "." || sub.trim() === "..") return setError("Enter a folder name to check out into");
+      if (start === "github" && (!/^[^/\\]+$/.test(sub.trim()) || sub.trim() === "." || sub.trim() === "..")) return setError("Enter a folder name to check out into");
     }
     setSaving(true);
     setError(null);
@@ -111,149 +120,220 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
           )}
           <div style={{ flex: 1 }} />
           {!inline && <Button onClick={onClose}>Cancel</Button>}
-          <Button type="primary" loading={saving} onClick={submit}>{project ? "Save" : saving && kick ? "Checking out…" : kick ? "Check out and kick start" : "Create project"}</Button>
+          <Button type="primary" loading={saving} disabled={!chosen} onClick={submit}>{project ? "Save" : saving && start === "github" ? "Checking out…" : start === "github" ? "Check out and kick start" : kick ? "Create from template" : "Create project"}</Button>
         </Flex>
   );
   const body = (
       <Form layout="vertical" requiredMark={false} style={{ marginTop: 18 }}>
-        <Flex gap={12} align="flex-end">
-          <Form.Item label="Name" style={{ flex: 1 }}>
-            <Input autoFocus={!inline} maxLength={80} placeholder="e.g. Website relaunch" value={form.name} onChange={(e) => set("name", e.target.value)} />
-          </Form.Item>
-          <Form.Item label="Color">
-            <ColorPicker value={form.color} disabledAlpha presets={[{ label: "Palette", colors: SWATCHES, defaultOpen: true }]}
-              onChange={(c) => set("color", c.toHexString())} />
-          </Form.Item>
-        </Flex>
-
-        {!project && kickstarts.length > 0 && (
-          <Form.Item label="Start" extra={kick ? <><RocketOutlined /> Project kick start: {kick.description}</> : "An empty or existing folder."}>
-            <Segmented
-              value={start}
-              onChange={(v) => setStart(String(v))}
-              options={[
-                { value: "empty", label: "Folder" },
-                ...kickstarts.map((k) => ({ value: k.id, label: <span>{k.id === "github" ? <GithubOutlined /> : <RocketOutlined />} {k.title}</span> })),
-              ]}
-            />
-          </Form.Item>
-        )}
-        {kick?.fields.map((f) => (
-          <Form.Item key={f.name} label={f.label}>
-            <Input style={{ fontFamily: MONO, fontSize: 13 }} placeholder={f.placeholder} value={params[f.name] ?? ""}
-              onChange={(e) => setParams({ ...params, [f.name]: e.target.value })} />
-          </Form.Item>
-        ))}
-
-        <Form.Item
-          label="Project folder"
-          extra={kick
-            ? <>The project itself: <code>.agentsproject</code> and everything around the code. It may already contain files.</>
-            : folderLocked
-            ? <>The configuration lives in <code>.agentsproject</code> inside this folder.</>
-            : <>Configuration goes to <code>.agentsproject</code> in this folder. A folder that already has one (e.g. a cloned repository) is opened with its nodes.</>}
-        >
-          {picking && !folderLocked ? (
-            <FolderPicker start={form.folder || undefined} onPick={(p) => { set("folder", p); setPicking(false); }} onCancel={() => setPicking(false)} />
-          ) : (
-            <Button block disabled={folderLocked} icon={folderLocked ? <LockOutlined /> : <FolderOpenOutlined />} onClick={() => setPicking(true)}
-              style={{ justifyContent: "flex-start", fontFamily: MONO, fontSize: 13 }}>
-              {form.folder ? shortPath(form.folder, fsRoot) : "Select or create a folder…"}
-            </Button>
-          )}
-        </Form.Item>
-
-        {kick && (
-          <Form.Item label="Check out to subfolder"
-            extra={<>The repository is checked out into this folder <b>inside</b> the project folder. It must be new or empty. Private repositories need git access on the server.</>}>
-            <Space.Compact block>
-              <Space.Addon><span className="mono" style={{ fontSize: 12 }}>{form.folder ? `${shortPath(form.folder, fsRoot)}/` : "project folder/"}</span></Space.Addon>
-              <Input style={{ fontFamily: MONO, fontSize: 13 }} placeholder="folder name" value={sub} onChange={(e) => setSub(e.target.value)} />
-            </Space.Compact>
-            <pre className="checkout-preview">
-              {`${form.folder ? shortPath(form.folder, fsRoot) : "<project folder>"}/    ← project folder
-├── .agentsproject/
-└── ${sub.trim() || "<subfolder>"}/    ← GitHub checkout`}
-            </pre>
-          </Form.Item>
-        )}
-
-        <Form.Item label="Description" style={{ marginBottom: 0 }}>
-          <Input.TextArea autoSize={{ minRows: 3, maxRows: 8 }} placeholder="What is this project about?" value={form.description ?? ""}
-            onChange={(e) => set("description", e.target.value)} />
-        </Form.Item>
-        {project && (
-          <>
-            <Divider titlePlacement="start" style={{ fontSize: 13 }}>Shutdown</Divider>
-            <Form.Item
-              label="Shutdown command timeout"
-              extra="Applies to each shell on Pause, Stop, Restart and server shutdown. Remaining managed processes are terminated after the command finishes or times out."
-            >
-              <Space.Compact>
-                <InputNumber min={1} max={1440} value={shutdownTimeout} onChange={(v) => setShutdownTimeout(Number(v) || 10)} style={{ width: 100 }} />
-                <Space.Addon>seconds</Space.Addon>
-              </Space.Compact>
-            </Form.Item>
-            <Divider titlePlacement="start" style={{ fontSize: 13 }}>Health check</Divider>
-            <Form.Item
-              label="Warn when a run takes longer than"
-              extra="Only a warning: the node is marked, you get a notification (Settings → Notifications) and its history gets a line. Nothing is stopped. Shell services are not checked. Triggers whose follow-up doesn't start are flagged too."
-            >
-              <Space.Compact>
-                <InputNumber min={1} max={1440} value={maxRuntime} onChange={(v) => setMaxRuntime(Number(v) || 30)} style={{ width: 100 }} />
-                <Space.Addon>minutes</Space.Addon>
-              </Space.Compact>
-            </Form.Item>
-            <Divider titlePlacement="start" style={{ fontSize: 13 }}>Inbox</Divider>
-            <Form.Item label="Inbox folder" extra="Agents or scripts put documents to review here (relative to the project folder).">
-              <Input style={{ fontFamily: MONO }} value={inbox.folder} onChange={(e) => setInbox({ ...inbox, folder: e.target.value })} placeholder="inbox/open" />
-            </Form.Item>
-            <Alert
-              type="info"
-              showIcon
-              style={{ marginBottom: 16 }}
-              title={<>Item types and their actions are set on <b>To inbox</b> nodes now</>}
-              description={<>On the board, drag from a node's right handle into empty space and choose <i>To inbox</i>, or use
-                Add → To inbox. Its documents then arrive as that type, with the node's actions.</>}
-            />
-            {(inbox.types ?? []).length > 0 && (
-              <Form.Item
-                label="Older item types (project settings)"
-                extra="Still applied to items that no To inbox node filed. They can't be edited here any more; remove them once a To inbox node covers them."
-              >
+        {!project && (
+          <div className="start-pick">
+            <div className="start-modes">
+              {[
+                { key: "template", to: templates[0]?.id, icon: <RocketOutlined />, title: "From template", text: "A new app, set up with its agents" },
+                { key: "github", to: kickstarts.find((k) => k.id === "github")?.id, icon: <GithubOutlined />, title: "From GitHub", text: "Check out an existing app" },
+                { key: "empty", to: "empty", icon: <FolderOpenOutlined />, title: "Empty", text: "Only a folder" },
+              ].map((o) => (
+                <button type="button" key={o.key} disabled={!o.to} aria-pressed={mode === o.key} onClick={() => o.to && setStart(o.to)}
+                  className={`start-option mode ${o.key}${mode === o.key ? " selected" : ""}`}>
+                  <span className="start-icon">{o.icon}</span>
+                  <b>{o.title}</b>
+                  <span className="start-text">{o.text}</span>
+                </button>
+              ))}
+            </div>
+            {mode === "template" && (
+              <Form.Item style={{ margin: "4px 0 0" }}>
                 <Flex vertical gap={8}>
-                  {(inbox.types ?? []).map((t, i) => (
-                    <Flex key={i} gap={8} align="center" className="inbox-type-card legacy">
-                      <span style={{ flex: 1, minWidth: 0 }}>
-                        <b>{t.name}</b>
-                        {t.pattern && <code style={{ marginLeft: 8 }}>{t.pattern}</code>}
-                        <Typography.Text type="secondary" style={{ display: "block", fontSize: 12 }}>
-                          {t.actions.map((a) => `${a.name} → ${a.folder}`).join(" · ") || "no actions"}
-                        </Typography.Text>
-                      </span>
-                      <Button size="small" type="text" danger icon={<MinusCircleOutlined />}
-                        onClick={() => setInbox({ ...inbox, types: (inbox.types ?? []).filter((_, j) => j !== i) })}>
-                        Remove
-                      </Button>
-                    </Flex>
+                  {templates.map((t) => (
+                    <button type="button" key={t.id} aria-pressed={start === t.id} onClick={() => setStart(t.id)}
+                      className={`start-option template${start === t.id ? " selected" : ""}`}>
+                      <b>{t.title}</b>
+                      <span className="start-text">{t.description}</span>
+                    </button>
                   ))}
                 </Flex>
               </Form.Item>
             )}
+          </div>
+        )}
 
-          </>
-        )}
-        {!project && !kick && (
-          <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 12, marginBottom: 0 }}>
-            Tip: use "New folder" in the picker to start a fresh project directory.
-          </Typography.Paragraph>
-        )}
-        {kick && (
-          <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 12, marginBottom: 0 }}>
-            After creating, the project opens with the assistant at work: it analyses the code and creates nodes and triggers,
-            but runs nothing. Needs the claude login.
-          </Typography.Paragraph>
-        )}
+        {chosen && (project ? (
+          <div>
+            <Flex gap={12} align="flex-end">
+              <Form.Item label="Name" style={{ flex: 1 }}>
+                <Input autoFocus={!inline && !project} maxLength={80} placeholder="e.g. Website relaunch" value={form.name} onChange={(e) => set("name", e.target.value)} />
+              </Form.Item>
+              <Form.Item label="Color">
+                <ColorPicker value={form.color} disabledAlpha presets={[{ label: "Palette", colors: SWATCHES, defaultOpen: true }]}
+                  onChange={(c) => set("color", c.toHexString())} />
+              </Form.Item>
+            </Flex>
+              <Form.Item
+                label="Project folder"
+                extra={kick
+                  ? "It may already contain files."
+                  : folderLocked
+                  ? <>The configuration lives in <code>.agentsproject</code> inside this folder.</>
+                  : <>Configuration goes to <code>.agentsproject</code> in this folder. A folder that already has one (e.g. a cloned repository) is opened with its nodes.</>}
+              >
+                {!folderLocked ? (
+                  <FolderPicker onPick={(p) => set("folder", p)} />
+                ) : (
+                  <Button block disabled icon={<LockOutlined />} style={{ justifyContent: "flex-start", fontFamily: MONO, fontSize: 13 }}>
+                    {shortPath(form.folder, fsRoot)}
+                  </Button>
+                )}
+              </Form.Item>
+            <Form.Item label="Description" style={{ marginBottom: 0 }}>
+              <Input.TextArea autoSize={{ minRows: 3, maxRows: 8 }} placeholder="What is this project about?" value={form.description ?? ""}
+                onChange={(e) => set("description", e.target.value)} />
+            </Form.Item>
+            {project && (
+              <>
+                <Divider titlePlacement="start" style={{ fontSize: 13 }}>Shutdown</Divider>
+                <Form.Item
+                  label="Shutdown command timeout"
+                  extra="Applies to each shell on Pause, Stop, Restart and server shutdown. Remaining managed processes are terminated after the command finishes or times out."
+                >
+                  <Space.Compact>
+                    <InputNumber min={1} max={1440} value={shutdownTimeout} onChange={(v) => setShutdownTimeout(Number(v) || 10)} style={{ width: 100 }} />
+                    <Space.Addon>seconds</Space.Addon>
+                  </Space.Compact>
+                </Form.Item>
+                <Divider titlePlacement="start" style={{ fontSize: 13 }}>Health check</Divider>
+                <Form.Item
+                  label="Warn when a run takes longer than"
+                  extra="Only a warning: the node is marked, you get a notification (Settings → Notifications) and its history gets a line. Nothing is stopped. Shell services are not checked. Triggers whose follow-up doesn't start are flagged too."
+                >
+                  <Space.Compact>
+                    <InputNumber min={1} max={1440} value={maxRuntime} onChange={(v) => setMaxRuntime(Number(v) || 30)} style={{ width: 100 }} />
+                    <Space.Addon>minutes</Space.Addon>
+                  </Space.Compact>
+                </Form.Item>
+                <Divider titlePlacement="start" style={{ fontSize: 13 }}>Inbox</Divider>
+                <Form.Item label="Inbox folder" extra="Agents or scripts put documents to review here (relative to the project folder).">
+                  <Input style={{ fontFamily: MONO }} value={inbox.folder} onChange={(e) => setInbox({ ...inbox, folder: e.target.value })} placeholder="inbox/open" />
+                </Form.Item>
+                <Alert
+                  type="info"
+                  showIcon
+                  style={{ marginBottom: 16 }}
+                  title={<>Item types and their actions are set on <b>To inbox</b> nodes now</>}
+                  description={<>On the board, drag from a node's right handle into empty space and choose <i>To inbox</i>, or use
+                    Add → To inbox. Its documents then arrive as that type, with the node's actions.</>}
+                />
+                {(inbox.types ?? []).length > 0 && (
+                  <Form.Item
+                    label="Older item types (project settings)"
+                    extra="Still applied to items that no To inbox node filed. They can't be edited here any more; remove them once a To inbox node covers them."
+                  >
+                    <Flex vertical gap={8}>
+                      {(inbox.types ?? []).map((t, i) => (
+                        <Flex key={i} gap={8} align="center" className="inbox-type-card legacy">
+                          <span style={{ flex: 1, minWidth: 0 }}>
+                            <b>{t.name}</b>
+                            {t.pattern && <code style={{ marginLeft: 8 }}>{t.pattern}</code>}
+                            <Typography.Text type="secondary" style={{ display: "block", fontSize: 12 }}>
+                              {t.actions.map((a) => `${a.name} → ${a.folder}`).join(" · ") || "no actions"}
+                            </Typography.Text>
+                          </span>
+                          <Button size="small" type="text" danger icon={<MinusCircleOutlined />}
+                            onClick={() => setInbox({ ...inbox, types: (inbox.types ?? []).filter((_, j) => j !== i) })}>
+                            Remove
+                          </Button>
+                        </Flex>
+                      ))}
+                    </Flex>
+                  </Form.Item>
+                )}
+
+              </>
+            )}
+          </div>
+        ) : (
+          // a new project: name and folder on the left, the rest on the right
+          <div className="start-cols">
+            <div>
+            <Flex gap={12} align="flex-end">
+              <Form.Item label="Name" style={{ flex: 1 }}>
+                <Input autoFocus={!inline && !project} maxLength={80} placeholder="e.g. Website relaunch" value={form.name} onChange={(e) => set("name", e.target.value)} />
+              </Form.Item>
+              <Form.Item label="Color">
+                <ColorPicker value={form.color} disabledAlpha presets={[{ label: "Palette", colors: SWATCHES, defaultOpen: true }]}
+                  onChange={(c) => set("color", c.toHexString())} />
+              </Form.Item>
+            </Flex>
+              <Form.Item
+                label="Project folder"
+                extra={kick
+                  ? "It may already contain files."
+                  : folderLocked
+                  ? <>The configuration lives in <code>.agentsproject</code> inside this folder.</>
+                  : <>Configuration goes to <code>.agentsproject</code> in this folder. A folder that already has one (e.g. a cloned repository) is opened with its nodes.</>}
+              >
+                {!folderLocked ? (
+                  <FolderPicker onPick={(p) => set("folder", p)} />
+                ) : (
+                  <Button block disabled icon={<LockOutlined />} style={{ justifyContent: "flex-start", fontFamily: MONO, fontSize: 13 }}>
+                    {shortPath(form.folder, fsRoot)}
+                  </Button>
+                )}
+              </Form.Item>
+            </div>
+            <div>
+            {kick?.fields.map((f) => (
+              <Form.Item key={f.name} label={f.label}>
+                <Input style={{ fontFamily: MONO, fontSize: 13 }} placeholder={f.placeholder} value={params[f.name] ?? ""}
+                  onChange={(e) => setParams({ ...params, [f.name]: e.target.value })} />
+              </Form.Item>
+            ))}
+              {start === "github" && kick && (
+                <Form.Item label="Check out to subfolder"
+                  extra={<>The repository is checked out into this folder <b>inside</b> the project folder. It must be new or empty. Private repositories need git access on the server.</>}>
+                  <Space.Compact block>
+                    <Space.Addon><span className="mono" style={{ fontSize: 12 }}>{form.folder ? `${shortPath(form.folder, fsRoot)}/` : "project folder/"}</span></Space.Addon>
+                    <Input style={{ fontFamily: MONO, fontSize: 13 }} placeholder="folder name" value={sub} onChange={(e) => setSub(e.target.value)} />
+                  </Space.Compact>
+                  <pre className="checkout-preview">
+                    {`${form.folder ? shortPath(form.folder, fsRoot) : "<project folder>"}/    ← project folder
+├── .agentsproject/
+└── ${sub.trim() || "<subfolder>"}/    ← GitHub checkout`}
+                  </pre>
+                </Form.Item>
+              )}
+            <Form.Item label="Description" style={{ marginBottom: 0 }}>
+              <Input.TextArea autoSize={{ minRows: 3, maxRows: 8 }} placeholder="What is this project about?" value={form.description ?? ""}
+                onChange={(e) => set("description", e.target.value)} />
+            </Form.Item>
+              {kick?.template && (
+                <pre className="checkout-preview" style={{ marginTop: 12, marginBottom: 0 }}>
+                  {`${form.folder ? shortPath(form.folder, fsRoot) : "<project folder>"}/    ← git: the process
+├── .agentsproject/
+├── inbox/  backlog/  changes/
+└── project/    ← git: the code
+    ├── web/
+    └── worker/`}
+                </pre>
+              )}
+            {!project && !kick && (
+              <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 12, marginBottom: 0 }}>
+                Tip: use "New folder" in the picker to start a fresh project directory.
+              </Typography.Paragraph>
+            )}
+            {kick && (
+              <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 12, marginBottom: 0 }}>
+                {kick.template ? (
+                  <>The board is there at once. The assistant then creates both apps with the current scaffolders (it runs commands
+                    without asking, this once) and starts them. Takes a few minutes and needs the claude login.</>
+                ) : (
+                  <>After creating, the project opens with the assistant at work: it analyses the code and creates nodes and triggers,
+                    but runs nothing. Needs the claude login.</>
+                )}
+              </Typography.Paragraph>
+            )}
+            </div>
+          </div>
+        ))}
         {error && <Alert type="error" showIcon title={error} style={{ marginTop: 16 }} />}
       </Form>
   );
@@ -269,7 +349,8 @@ export default function ProjectDialog({ project, fsRoot, inline = false, onClose
   return (
     <Modal
       open
-      width={600}
+      width={project ? 600 : 960}
+      centered={!project}
       onCancel={onClose}
       destroyOnHidden
       title={

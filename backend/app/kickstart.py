@@ -4,8 +4,8 @@ A kick start has form fields (shown in the New project dialog), a prepare step t
 the project folder before the project is created, and a task for the configuration
 assistant, which then analyses the folder and creates a first set of nodes and triggers.
 
+webapp: a template (app/webapp.py): fixed board and files, apps created with the current scaffolders.
 github: clone a repository, then build / run / test / developer nodes and the loop between them.
-More kick starts (e.g. website templates) are new entries in KICKSTARTS.
 """
 
 import asyncio
@@ -13,9 +13,18 @@ import os
 import re
 from pathlib import Path
 
+from . import webapp
+
 CLONE_TIMEOUT = 300
 
 KICKSTARTS = [
+    {
+        "id": webapp.ID,
+        "title": webapp.TITLE,
+        "description": webapp.DESCRIPTION,
+        "fields": [],
+        "template": True,  # nodes and files come from code (app/webapp.py), not from a task
+    },
     {
         "id": "github",
         "title": "GitHub repository",
@@ -71,6 +80,13 @@ async def prepare(kind: str, params: dict, folder: Path) -> None:
     get(kind)
     if folder.exists() and not folder.is_dir():
         raise KickstartError(f"{folder} is not a folder")
+    if kind == webapp.ID:
+        try:
+            webapp.check_folder(folder)
+            webapp.check_agents()
+        except webapp.TemplateError as e:
+            raise KickstartError(str(e))
+        folder.mkdir(exist_ok=True)
     if kind == "github":
         clone, _, _ = github_repo(params.get("url", ""))
         target = folder / checkout_dir(params)

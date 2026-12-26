@@ -7,25 +7,30 @@ interface Props {
   start?: string;
   /** Restrict browsing to this folder and below. */
   base?: string;
+  /** The folder that is shown is the selected one; "" at the root, which can't be picked. */
   onPick: (path: string) => void;
-  onCancel: () => void;
 }
 
-export default function FolderPicker({ start, base, onPick, onCancel }: Props) {
+export default function FolderPicker({ start, base, onPick }: Props) {
   const [listing, setListing] = useState<FsListing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
 
+  function show(next: FsListing | null) {
+    setListing(next);
+    onPick(next && next.path !== next.root ? next.path : "");
+  }
+
   async function load(path?: string) {
     setLoading(true);
     setError(null);
     try {
-      setListing(await api.fsList(path, base));
+      show(await api.fsList(path, base));
     } catch (e) {
       setError((e as Error).message);
-      if (path) setListing(await api.fsList(undefined, base).catch(() => null));
+      if (path) show(await api.fsList(undefined, base).catch(() => null));
     } finally {
       setLoading(false);
     }
@@ -110,10 +115,9 @@ export default function FolderPicker({ start, base, onPick, onCancel }: Props) {
           <>
             <Button type="text" icon={<FolderAddOutlined />} onClick={() => setCreating(true)}>New folder</Button>
             <div style={{ flex: 1 }} />
-            <Button onClick={onCancel}>Cancel</Button>
-            <Button type="primary" disabled={!listing} onClick={() => listing && onPick(listing.path)}>
-              Use this folder
-            </Button>
+            <Typography.Text type="secondary" ellipsis style={{ fontSize: 12, minWidth: 0 }}>
+              {listing && listing.path !== listing.root ? <>Selected: <b>{crumbs[crumbs.length - 1].name}</b></> : "Open a folder to select it"}
+            </Typography.Text>
           </>
         )}
       </div>

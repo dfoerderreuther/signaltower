@@ -670,6 +670,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                       {configView}
                     </div>
                     <AssistantPanel key={`${current.id}-${assistantProvider}`} project={current} provider={assistantProvider}
+                      empty={!!agents && !agents.some((a) => a.project_id === current.id)}
                       available={providers[assistantProvider]} onChanged={refresh} onBusy={setAssistantBusy} />
                   </div>
                 ) : (

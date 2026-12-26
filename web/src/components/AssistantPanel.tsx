@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { App, Button, Flex, Input, Popconfirm, Tooltip, Typography } from "antd";
 import { CommentOutlined, DoubleRightOutlined, PlusOutlined, SendOutlined, StopOutlined } from "@ant-design/icons";
-import { api, type AssistantProvider, type ChatKind, type Project, type TranscriptEntry } from "../lib/api";
+import { api, type AssistantProvider, type ChatKind, type Kickstart, type Project, type TranscriptEntry } from "../lib/api";
 import { MONO } from "../theme";
 import { TranscriptEntries } from "./Transcript";
 
@@ -16,6 +16,8 @@ interface Props {
   onBusy?: (busy: boolean) => void;
   /** "docs": the full-access chat about the open file (Docs and Files), hidden until opened. */
   chat?: ChatKind;
+  /** The project has no nodes yet: offer the templates. */
+  empty?: boolean;
   document?: string | null;
 }
 
@@ -34,7 +36,7 @@ const DOC_SUGGESTIONS = [
 
 /** Chat with the selected CLI about the project: limited to the configuration next to the board,
  * with full access and about the open file next to Docs and Files. */
-export default function AssistantPanel({ project, available, provider, onChanged, chat = "config", document, onBusy }: Props) {
+export default function AssistantPanel({ project, available, provider, onChanged, chat = "config", document, onBusy, empty }: Props) {
   const docs = chat === "docs";
   const title = docs ? "Chat" : "Assistant";
   const storageKey = docs ? "signaltower.docchat" : "agents.assistant";
@@ -47,6 +49,10 @@ export default function AssistantPanel({ project, available, provider, onChanged
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const seq = useRef(0);
+  const [templates, setTemplates] = useState<Kickstart[]>([]);
+  useEffect(() => {
+    if (empty && !docs) api.kickstarts().then((r) => setTemplates(r.kickstarts.filter((k) => k.template))).catch(() => {});
+  }, [empty, docs]);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
 
@@ -173,6 +179,11 @@ export default function AssistantPanel({ project, available, provider, onChanged
               )}
             </Typography.Paragraph>
             <Flex vertical gap={6}>
+              {empty && !docs && templates.map((t) => (
+                <button key={t.id} className="assistant-suggestion" onClick={() => send(`Set this project up with the ${t.title} template.`)}>
+                  <b>Start from the {t.title} template</b><br />{t.description}
+                </button>
+              ))}
               {(docs ? DOC_SUGGESTIONS : SUGGESTIONS).map((s) => (
                 <button key={s} className="assistant-suggestion" onClick={() => setText(s)}>{s}</button>
               ))}
