@@ -1,6 +1,6 @@
 # Signal Tower
 
-![Signal Tower demo: starting a project and working with it on the board](doc/signaltower-demo.gif)
+![Signal Tower demo: starting a project and working with it on the board](doc/signaltower-demo-captions.gif)
 
 **Your agents, on one board.** Signal Tower is the control room for agent orchestration and development
 processes: connect Claude Code, GitHub Copilot, OpenRouter models and shell jobs, say when each one runs,
