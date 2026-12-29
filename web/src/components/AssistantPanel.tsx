@@ -14,7 +14,7 @@ interface Props {
   onChanged: () => void;
   /** The assistant started or finished a turn. */
   onBusy?: (busy: boolean) => void;
-  /** "docs": the full-access chat about the open file (Docs and Files), hidden until opened. */
+  /** "docs": the full-access chat about the open file (Inbox, Docs, Files), hidden until opened. */
   chat?: ChatKind;
   /** The project has no nodes yet: offer the templates. */
   empty?: boolean;
@@ -35,7 +35,7 @@ const DOC_SUGGESTIONS = [
 ];
 
 /** Chat with the selected CLI about the project, with full access: about its configuration next to
- * the board, about the open file next to Docs and Files. */
+ * the board, about the open file next to Inbox, Docs and Files. */
 export default function AssistantPanel({ project, available, provider, onChanged, chat = "config", document, onBusy, empty }: Props) {
   const docs = chat === "docs";
   const title = docs ? "Chat" : "Assistant";

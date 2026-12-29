@@ -16,10 +16,12 @@ interface Props {
   onConfigure?: () => void;
   /** Opens the To inbox node that defines an item type. */
   onOpenNode?: (nodeId: string) => void;
+  /** The full-access chat next to the items, about the open one (not for collaborators). */
+  chat?: (document: string | null) => React.ReactNode;
 }
 
 /** Items waiting for review: list on the left, viewer/editor and inbox actions on the right. */
-export default function InboxView({ project, onChanged, onConfigure, onOpenNode }: Props) {
+export default function InboxView({ project, onChanged, onConfigure, onOpenNode, chat }: Props) {
   const { message } = App.useApp();
   const mobile = useMobile();
   // phones: the list starts hidden (own setting, apart from the desktop one) and hides again when an item is picked
@@ -89,8 +91,16 @@ export default function InboxView({ project, onChanged, onConfigure, onOpenNode 
 
   if (error) return <Empty description={error} style={{ padding: 60 }} />;
 
+  // the chat stays where it is when the last item is gone, so a conversation isn't cut off
+  const withChat = (content: React.ReactNode) => (
+    <div className="docs-split">
+      {content}
+      {chat?.(items?.length ? selected : null)}
+    </div>
+  );
+
   if (items && items.length === 0) {
-    return (
+    return withChat(
       <Empty
         style={{ padding: "60px 0", border: "1px dashed #252b37", borderRadius: 12 }}
         image={<InboxOutlined style={{ fontSize: 44, color: "#3a4254" }} />}
@@ -108,7 +118,7 @@ export default function InboxView({ project, onChanged, onConfigure, onOpenNode 
     );
   }
 
-  return (
+  return withChat(
     <div className="inbox">
       <div className="inbox-list" style={sideCollapsed ? { display: "none" } : undefined}>
         <div className="inbox-list-head">

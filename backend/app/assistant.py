@@ -5,7 +5,7 @@ without permission prompts (nobody is there to answer them), plus the agents MCP
 (app/mcp_server.py) to change nodes and triggers through the validated API.
 One conversation per user, project and provider; it continues until reset.
 
-The chat next to Docs and Files (chat="docs") is the same with its own conversation and prompt; each
+The chat next to Inbox, Docs and Files (chat="docs") is the same with its own conversation and prompt; each
 message says which file is open.
 """
 
@@ -78,7 +78,7 @@ programs you started yourself, and ask before anything that can't be undone.
 - Answer briefly, in the user's language. After changes, say in one or two lines what you set up."""
 
 
-DOCS_SYSTEM = """You are the chat of the "Signal Tower" console, shown in a panel next to the documents and files of
+DOCS_SYSTEM = """You are the chat of the "Signal Tower" console, shown in a panel next to the inbox, documents and files of
 the project "{name}" (id {id}, folder {folder}). Each message says which file the user has open; "this document" or
 "this file" means that one. Read it before you answer about it, as it may have changed since the last message. You
 have full access: read, edit and create files and run commands. Change things when the user asks for it, not while

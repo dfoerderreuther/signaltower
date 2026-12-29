@@ -645,7 +645,8 @@ body {
 .assistant-empty { margin-top: 4px; }
 .assistant-document { padding: 5px 12px; font-size: 11px; color: #8a93a6; border-top: 1px solid #1b2029; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .docs-split { display: flex; gap: 12px; min-height: 0; position: relative; }
-.docs-split > .fb { flex: 1; min-width: 0; }
+.docs-split > .fb, .docs-split > .inbox, .docs-split > .ant-empty { flex: 1; min-width: 0; }
+.docs-split > .inbox { height: auto; } /* stretched like the chat beside it */
 @media (max-width: 768px) {
   .docs-split { gap: 6px; }
   .docs-split > .assistant { position: absolute; inset: 0; width: auto; z-index: 20; }

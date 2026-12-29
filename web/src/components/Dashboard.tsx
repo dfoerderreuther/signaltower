@@ -333,7 +333,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
       </Dropdown>
     );
 
-  // the full-access chat next to Docs and Files (one conversation for both)
+  // the full-access chat next to Inbox, Docs and Files (one conversation for all)
   const fileChat = (p: Project) => (document: string | null) => (
     <AssistantPanel key={`docs-${p.id}-${assistantProvider}`} chat="docs" document={document} project={p}
       provider={assistantProvider} available={providers[assistantProvider]}
@@ -624,7 +624,7 @@ export default function Dashboard({ user, onUserChanged }: Props) {
                     />
                   </div>
                 ) : current && shownTab === "inbox" ? (
-                  <InboxView project={current} onChanged={refresh} onConfigure={collab ? undefined : () => setView(current.id, "settings")}
+                  <InboxView key={current.id} project={current} chat={collab ? undefined : fileChat(current)} onChanged={refresh} onConfigure={collab ? undefined : () => setView(current.id, "settings")}
                     onOpenNode={collab ? undefined : (id) => { const t = triggers.find((x) => x.id === id); if (t) openTrigger(t); }} />
                 ) : current && shownTab === "settings" ? (
                   <ProjectDialog
