@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 import pyte
 from ptyprocess import PtyProcess
 
+from . import agent_context
 from . import processes, providers, store, telemetry
 from .config import HTTPS, HTTPS_CERT, HTTPS_KEY, REMOTE_HOSTS, SCROLLBACK_BYTES
 
@@ -334,6 +335,7 @@ def with_intro(command: str, agent: dict) -> str:
     intro, else the agent's prompt.md (instructions written as the prompt). Other commands are left alone."""
     intro = (agent.get("system") or "").strip()
     prompt = (agent.get("prompt") or "").strip()
+    added = agent_context.instructions(agent)
     try:
         argv = shlex.split(command)
     except ValueError:
@@ -341,9 +343,12 @@ def with_intro(command: str, agent: dict) -> str:
     if not argv or os.path.basename(argv[0]) != "claude":
         return command
     out = command.strip()
-    if intro and "--append-system-prompt" not in argv:
+    extra = [shlex.quote(a) for a in agent_context.mcp_args(agent)]
+    if added and "--append-system-prompt" not in argv:
+        extra.append(f"--append-system-prompt {shlex.quote(added)}")
+    if extra:
         head, _, rest = out.partition(" ")
-        out = " ".join(x for x in (head, f"--append-system-prompt {shlex.quote(intro)}", rest) if x)
+        out = " ".join(x for x in (head, *extra, rest) if x)
     if agent.get("greet"):
         opening = GREETING if intro else prompt
         if opening:
@@ -405,7 +410,7 @@ class SessionManager:
             session_env.update(
                 AGENTS_EVENT_URL=telemetry.EVENT_URL,
                 AGENTS_TELEMETRY_TOKEN=telemetry.TOKEN,
-                AGENTS_COPILOT_INTRO=(agent.get("system") or "").strip(),
+                AGENTS_COPILOT_INTRO=agent_context.instructions(agent),
             )
         env = session_env
         proc = PtyProcess.spawn(

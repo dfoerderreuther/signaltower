@@ -131,7 +131,8 @@ def _node_out(n: dict, project_folder: str | None = None) -> dict:
                 "open_url": n.get("open_url") or ""}
     else:
         out |= {"model": n.get("model"), "command": n.get("command"), "system": n.get("system") or "", "greet": n.get("greet", False),
-                "show_tab": n.get("show_tab", False), "tab_name": n.get("tab_name") or ""}
+                "show_tab": n.get("show_tab", False), "tab_name": n.get("tab_name") or "",
+                "configure": n.get("configure", False)}
         if n["mode"] in ("headless", "github", "github_terminal"):
             out |= {"permission_mode": n.get("permission_mode"), "allowed_tools": n.get("allowed_tools")}
     if n["mode"] in ("terminal", "github_terminal", "shell"):

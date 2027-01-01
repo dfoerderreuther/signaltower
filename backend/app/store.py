@@ -284,6 +284,7 @@ def _load_node(project: dict, d: Path) -> dict:
         "notify_input": cfg.get("notify_input") if cfg.get("notify_input") in ("auto", "on", "off") else "auto",
         "system": _read_text(d / "system.md"),  # intro: appended to Claude's system prompt
         "greet": _bool(cfg.get("greet")),  # terminal: the agent opens the conversation
+        "configure": _bool(cfg.get("configure")),  # gets the board tools (agent_context.py)
         "show_tab": _bool(cfg.get("show_tab")),  # a project tab next to Inbox (an input point)
         "tab_name": str(cfg.get("tab_name") or ""),  # label of that tab; empty = the node's name
     }
@@ -510,7 +511,7 @@ def _unique_slug(p: dict, name: str, exclude_id: str | None = None) -> str:
 
 
 _RUNNABLE_KEYS = ("name", "color", "workdir", "command", "autostart", "shutdown_command", "open_url")
-_AGENT_KEYS = ("mode", "model", "permission_mode", "allowed_tools", "keep_conversation", "notify_input", "greet", "show_tab", "tab_name")
+_AGENT_KEYS = ("mode", "model", "permission_mode", "allowed_tools", "keep_conversation", "notify_input", "greet", "show_tab", "tab_name", "configure")
 _OPENROUTER_KEYS = ("output", "output_folder", "api_key", "aspect_ratio", "resolution", "duration")
 _TRIGGER_KEYS = ("name", "color", "when", "pattern", "cron", "enabled")
 
@@ -551,7 +552,7 @@ def _config_of(p: dict, n: dict) -> dict:
                 cfg.pop(k, None)
         if cfg.get("mode") in ("headless", "github"):
             cfg.pop("greet", None)  # terminal only
-        for k in ("greet", "show_tab", "tab_name"):
+        for k in ("greet", "show_tab", "tab_name", "configure"):
             if not cfg.get(k):
                 cfg.pop(k, None)
     return {k: v for k, v in cfg.items() if v is not None}

@@ -4,6 +4,7 @@ import json
 import os
 import shlex
 
+from . import agent_context
 from .headless import Runner, _cut
 from .sessions import trigger_source_dirs
 
@@ -26,6 +27,7 @@ def build_argv(agent: dict, resume_id: str | None, new_id: str | None, *, termin
             out.append(arg)
     if agent.get("model") and not any(a == "--model" or a.startswith("--model=") for a in out):
         out += ["--model", agent["model"]]
+    out += agent_context.mcp_args(agent)
     if not terminal:
         out += ["--output-format", "json", "--stream", "off", "--no-ask-user"]
     mode = agent.get("permission_mode") or "acceptEdits"
@@ -38,6 +40,8 @@ def build_argv(agent: dict, resume_id: str | None, new_id: str | None, *, termin
         out += ["--mode", "plan", "--deny-tool", "write", "--deny-tool", "shell"]
     elif mode == "bypassPermissions":
         out += ["--allow-all"]
+    if agent.get("configure") and mode != "plan" and not terminal:
+        out += ["--allow-tool", "agents"]  # nobody is there to ask
     for rule in (agent.get("allowed_tools") or "").splitlines():
         if rule.strip():
             out += ["--allow-tool", rule.strip()]
@@ -75,7 +79,7 @@ class CopilotRunner(Runner):
     def command(self, agent: dict, prompt: str, resume_id: str | None, new_id: str | None) -> tuple[list[str], str]:
         self.denied = []
         self.tool_names = {}
-        intro = (agent.get("system") or "").strip()
+        intro = agent_context.instructions(agent)
         request = f"Instructions:\n{intro}\n\nRequest:\n{prompt}" if intro else prompt
         return build_argv(agent, resume_id, new_id) + ["--prompt", request], ""
 

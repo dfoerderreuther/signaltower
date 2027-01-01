@@ -60,7 +60,7 @@ export default function AgentDialog({ agent, kind = "agent", projects, defaultPr
     keep_conversation: agent?.keep_conversation ?? true,
     model: agent?.model ?? null,
     notify_input: agent?.notify_input ?? "auto",
-    ...(!isShell && !isOpenRouter ? { system: agent?.system ?? "", greet: agent?.greet ?? false, show_tab: agent?.show_tab ?? false, tab_name: agent?.tab_name ?? "" } : {}),
+    ...(!isShell && !isOpenRouter ? { system: agent?.system ?? "", greet: agent?.greet ?? false, show_tab: agent?.show_tab ?? false, tab_name: agent?.tab_name ?? "", configure: agent?.configure ?? false } : {}),
     ...(isOpenRouter ? {
       output: agent?.output ?? "text",
       system: agent?.system ?? "",
@@ -456,6 +456,19 @@ export default function AgentDialog({ agent, kind = "agent", projects, defaultPr
         )}
 
 </>);
+  const configurePart = (
+    <Flex align="center" gap={12} style={{ marginBottom: 20 }}>
+      <Switch size="small" checked={!!form.configure} onChange={(v) => set("configure", v)} />
+      <span>
+        Can configure this project
+        <Typography.Text type="secondary" style={{ display: "block", fontSize: 12 }}>
+          Gets the tools to add, change and remove nodes and triggers. {headless
+            ? "It uses them without asking, also when a schedule or trigger starts it."
+            : "Whether it asks first depends on its permission mode."} Restart a running session after changing this.
+        </Typography.Text>
+      </span>
+    </Flex>
+  );
   const tabPart = (
     <div style={{ marginBottom: 20 }}>
     <Flex align="center" gap={12}>
@@ -490,7 +503,7 @@ export default function AgentDialog({ agent, kind = "agent", projects, defaultPr
           items={[
             { key: "general", label: "General", children: <div className="agent-tab agent-general">{generalPart}{modelPart}</div> },
             { key: "instructions", label: "Instructions", children: <div className="agent-tab agent-instructions">{instructionsPart}</div> },
-            { key: "behaviour", label: "Behaviour", children: <div className="agent-tab node-form-columns"><div>{tabPart}{commandPart}{notifyPart}</div><div>{runPart}</div></div> },
+            { key: "behaviour", label: "Behaviour", children: <div className="agent-tab node-form-columns"><div>{tabPart}{configurePart}{commandPart}{notifyPart}</div><div>{runPart}</div></div> },
           ]}
         />
         {errorPart}

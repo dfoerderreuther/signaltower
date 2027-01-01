@@ -408,6 +408,17 @@ the backend, without permission prompts (`bypassPermissions`, Copilot `--allow-a
 MCP server. Anyone who may use it can do what a terminal agent can. It uses the provider chosen in
 **Settings → Assistant**, with one conversation per user and project, shared by these tabs. Collaborators don't get it.
 
+## What agents know about Signal Tower
+
+Every live (terminal) agent is told in two sentences that it runs in Signal Tower, among other agents, shell
+jobs and triggers, and which project it belongs to. This is added to its intro.
+
+**Can configure this project** (agent settings → *Behaviour*, Claude and Copilot) also gives an agent the
+agents MCP server, next to its own MCP servers, and the rules for changing nodes and triggers. A live
+agent follows its permission mode; a per-prompt agent uses the tools without asking, also when a schedule
+or trigger started it, except in *Plan only* mode. For remote use, type `/rc` in a Claude agent's terminal.
+Restart a running session after changing the option.
+
 ## Assistant and MCP server
 
 The **Configuration** tab has a chat panel on the right (collapsible): ask the selected assistant about the project

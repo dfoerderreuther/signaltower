@@ -97,6 +97,8 @@ export interface Agent {
   show_tab?: boolean;
   /** Label of that tab; empty = the agent's name. */
   tab_name?: string;
+  /** Claude or Copilot agent: it gets the board tools and may change nodes and triggers. */
+  configure?: boolean;
   output_folder?: string;
   api_key?: string | null;
   aspect_ratio?: string | null;
@@ -344,7 +346,7 @@ export type AgentInput = Pick<
   Agent,
   "name" | "color" | "home_dir" | "command" | "shutdown_command" | "open_url" | "autostart" | "prompt" | "run" | "project_id"
   | "mode" | "permission_mode" | "allowed_tools" | "keep_conversation" | "model" | "notify_input"
-  | "output" | "system" | "greet" | "show_tab" | "tab_name" | "output_folder" | "api_key" | "aspect_ratio" | "resolution" | "duration"
+  | "output" | "system" | "greet" | "show_tab" | "tab_name" | "configure" | "output_folder" | "api_key" | "aspect_ratio" | "resolution" | "duration"
 > & { create_home?: boolean; board_x?: number; board_y?: number };
 
 export interface Project {

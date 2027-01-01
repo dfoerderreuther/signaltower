@@ -15,6 +15,7 @@ import time
 import uuid
 from pathlib import Path
 
+from . import agent_context
 from . import history, processes, providers, store
 from .config import ROOT
 from .sessions import clean_env, trigger_source_dirs
@@ -57,7 +58,8 @@ def build_argv(agent: dict, resume_id: str | None, new_id: str | None) -> list[s
         out.append(a)
     if agent.get("model") and not any(a == "--model" or a.startswith("--model=") for a in out):
         out += ["--model", agent["model"]]
-    intro = (agent.get("system") or "").strip()
+    out += agent_context.mcp_args(agent)
+    intro = agent_context.instructions(agent)
     if intro and "--append-system-prompt" not in out:
         out += ["--append-system-prompt", intro]
     mode = agent.get("permission_mode") or "acceptEdits"
@@ -69,6 +71,8 @@ def build_argv(agent: dict, resume_id: str | None, new_id: str | None) -> list[s
     elif new_id:
         out += ["--session-id", new_id]
     tools = (agent.get("allowed_tools") or "").strip()
+    if agent.get("configure") and mode != "plan":
+        tools = f"{tools} mcp__agents".strip()  # nobody is there to ask
     if tools:
         out += ["--allowedTools", tools]  # variadic: keep it last
     return out

@@ -440,7 +440,9 @@ class CopilotTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("--plugin-dir", copilot)
             self.assertIn("--interactive", copilot)
             self.assertIn("--model", copilot)
-            self.assertEqual(spawn.call_args.kwargs["env"]["AGENTS_COPILOT_INTRO"], "Ask for email")
+            intro = spawn.call_args.kwargs["env"]["AGENTS_COPILOT_INTRO"]  # where it is, then its own
+            self.assertIn("an agent in Signal Tower", intro)
+            self.assertTrue(intro.endswith("Ask for email"))
             self.assertEqual(spawn.call_args.kwargs["cwd"], node["home_dir"])
             self.assertEqual(session.provider, "github")
             self.assertTrue(session.hooks)
